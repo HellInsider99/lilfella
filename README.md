@@ -69,3 +69,21 @@ Several parts of the code are near-copies of each other. A change to one copy mu
 - **`TwitterMediaItem` and `RedditMediaItem`** (`downloader/visual/`) are the same `{URL, Type}` struct under two names.
 - **yt-dlp video downloads** in TikTok, Reddit, Instagram and YouTube Shorts (`downloader/visual/`) repeat the same steps: create a temp folder, run yt-dlp, find the `.mp4`, shrink it to fit Telegram's 50 MB limit.
 - **Track matching** (`downloader/audio/`): `FindBestMatchForSource` and `FindBestAppleMusicMatchForSource` differ only in the allowed duration difference (10 s and 15 s). The duration-difference calculation is written out five times across `matching.go` and `applemusic.go`.
+
+### Only 3 messages are handled at a time
+
+The bot handles at most 3 messages at the same time (`maxConcurrentJobs` in `main.go`), in private chats and groups alike. Each message can run yt-dlp and ffmpeg, so the limit keeps a burst of links from overloading the server. Further messages wait until a slot is free, so during a busy moment a reply can take longer than usual.
+
+Because messages are handled in parallel, replies can arrive out of order: if someone sends two links quickly, the one that finishes first is answered first.
+
+### Tuning
+
+These limits are constants in the code. Change them and rebuild the image (`sudo docker compose up --build -d`) to apply:
+
+| Constant | File | Default | What it limits |
+|---|---|---|---|
+| `maxConcurrentJobs` | `main.go` | 3 | Messages handled at the same time. Raise it if the server has CPU and memory to spare. |
+| `HTTPTimeout` | `helpers/timeouts.go` | 30 seconds | One HTTP request, such as a Spotify or YouTube lookup or a sticker download. |
+| `ToolTimeout` | `helpers/timeouts.go` | 5 minutes | One run of yt-dlp, gallery-dl, ffmpeg or ffprobe. A run still going after this is stopped and the user gets the error message. |
+
+`ToolTimeout` applies to each run separately. A large video can be re-encoded up to 4 times to fit Telegram's 50 MB limit, so it can take up to four times as long in total.

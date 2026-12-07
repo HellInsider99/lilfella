@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -41,8 +40,7 @@ func TikTokVideo(rawURL string) (string, string, func(), error) {
 	args := append([]string{"-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]", "-o", outputPattern, "--write-info-json"}, helpers.FFmpegLocationArgs()...)
 	args = append(args, cookiesArgs...)
 	args = append(args, rawURL)
-	command := exec.Command("yt-dlp", args...)
-	if output, err := command.CombinedOutput(); err != nil {
+	if output, err := helpers.RunTool("yt-dlp", args...); err != nil {
 		cleanup()
 		return "", "", func() {}, fmt.Errorf("run yt-dlp for TikTok video: %w: %s", err, output)
 	}

@@ -3,6 +3,7 @@ package main
 import (
 	"log"
 	"os"
+	"runtime/debug"
 
 	"lilfella/downloader/audio"
 	"lilfella/downloader/visual"
@@ -42,38 +43,62 @@ func main() {
 
 	updates := bot.GetUpdatesChan(tgbotapi.UpdateConfig{Offset: 0, Timeout: 60})
 	for update := range updates {
-		if update.Message == nil {
+		message := update.Message
+		if message == nil {
 			continue
 		}
-		log.Printf("incoming message: update_id=%d chat_id=%d message_id=%d chat_type=%s", update.UpdateID, update.Message.Chat.ID, update.Message.MessageID, update.Message.Chat.Type)
-		if update.Message.Sticker != nil {
-			if !update.Message.Chat.IsPrivate() {
+		log.Printf("incoming message: update_id=%d chat_id=%d message_id=%d chat_type=%s", update.UpdateID, message.Chat.ID, message.MessageID, message.Chat.Type)
+		if message.Sticker != nil {
+			if !message.Chat.IsPrivate() {
 				continue
 			}
-			log.Printf("sticker processing started: chat_id=%d message_id=%d", update.Message.Chat.ID, update.Message.MessageID)
-			handleSticker(bot, update.Message)
+			log.Printf("sticker processing started: chat_id=%d message_id=%d", message.Chat.ID, message.MessageID)
+			runJob(func() { handleSticker(bot, message) })
 			continue
 		}
-		if mediaURL, mediaType, ok := visual.FindDownloadableMediaInMessage(update.Message); ok {
-			log.Printf("downloadable media detected: type=%s chat_id=%d message_id=%d", mediaType, update.Message.Chat.ID, update.Message.MessageID)
-			if update.Message.Chat.IsPrivate() {
-				handleDownloadableMedia(bot, update.Message, mediaURL, mediaType)
-			} else if isGroupChat(update.Message.Chat) {
-				go handleDownloadableMedia(bot, update.Message, mediaURL, mediaType)
+		if mediaURL, mediaType, ok := visual.FindDownloadableMediaInMessage(message); ok {
+			log.Printf("downloadable media detected: type=%s chat_id=%d message_id=%d", mediaType, message.Chat.ID, message.MessageID)
+			if message.Chat.IsPrivate() || isGroupChat(message.Chat) {
+				runJob(func() { handleDownloadableMedia(bot, message, mediaURL, mediaType) })
 			}
 			continue
 		}
 
 		switch {
-		case isGroupChat(update.Message.Chat):
-			if _, ok := findSourcePlatform(update.Message.Text, platforms); !ok {
+		case isGroupChat(message.Chat):
+			if _, ok := findSourcePlatform(message.Text, platforms); !ok {
 				continue
 			}
-			go handleMessage(bot, update.Message, platforms, true)
-		case update.Message.Chat.IsPrivate():
-			handleMessage(bot, update.Message, platforms, false)
+			runJob(func() { handleMessage(bot, message, platforms, true) })
+		case message.Chat.IsPrivate():
+			runJob(func() { handleMessage(bot, message, platforms, false) })
 		}
 	}
+}
+
+// maxConcurrentJobs is how many messages the bot handles at the same time.
+// Each can run yt-dlp and ffmpeg, so the limit keeps a burst of links from
+// overloading the server. Messages over the limit wait for a free slot.
+const maxConcurrentJobs = 3
+
+// jobSlots holds one value per running job; a job waits while it is full.
+var jobSlots = make(chan struct{}, maxConcurrentJobs)
+
+// runJob handles a message in the background, so the update loop can go on
+// reading messages while it runs. The job starts once fewer than
+// maxConcurrentJobs jobs are running. A panic in the job is logged instead of
+// stopping the bot.
+func runJob(job func()) {
+	go func() {
+		jobSlots <- struct{}{}
+		defer func() { <-jobSlots }()
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				log.Printf("message handler panicked: %v\n%s", recovered, debug.Stack())
+			}
+		}()
+		job()
+	}()
 }
 
 // isGroupChat reports whether chat is a group or a supergroup.

@@ -7,6 +7,8 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
+
+	"lilfella/helpers"
 )
 
 type DeezerPlatform struct {
@@ -35,7 +37,7 @@ type deezerSearchResponse struct {
 
 func NewDeezerPlatform() *DeezerPlatform {
 	return &DeezerPlatform{
-		client:     http.DefaultClient,
+		client:     helpers.HTTPClient,
 		urlPattern: regexp.MustCompile(`https?://(?:(?:www|link)\.)?deezer\.(?:com|page\.link)[^\s]+`),
 	}
 }

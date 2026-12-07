@@ -74,7 +74,7 @@ func TwitterMedia(rawURL string) ([]TwitterMediaItem, string, error) {
 	parsed.Scheme = "https"
 	parsed.Host = "api.vxtwitter.com"
 
-	response, err := http.Get(parsed.String())
+	response, err := helpers.HTTPClient.Get(parsed.String())
 	if err != nil {
 		return nil, "", fmt.Errorf("request Twitter proxy: %w", err)
 	}

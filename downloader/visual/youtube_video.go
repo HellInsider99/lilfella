@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"log"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -32,8 +31,7 @@ func YouTubeVideo(rawURL string) (string, string, func(), error) {
 	args := append([]string{"-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "-o", outputPattern, "--write-info-json"}, helpers.FFmpegLocationArgs()...)
 	args = append(args, cookiesArgs...)
 	args = append(args, rawURL)
-	command := exec.Command("yt-dlp", args...)
-	if output, err := command.CombinedOutput(); err != nil {
+	if output, err := helpers.RunTool("yt-dlp", args...); err != nil {
 		cleanup()
 		log.Printf("downloader: yt-dlp video command failed after %s: %v; output: %s", time.Since(startedAt).Round(time.Millisecond), err, output)
 		return "", "", func() {}, fmt.Errorf("run yt-dlp for video: %w: %s", err, output)

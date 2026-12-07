@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -109,8 +108,7 @@ func instagramYtDlpVideo(rawURL string) (string, string, func(), error) {
 	args = append(args, "--merge-output-format", "mp4", "--write-info-json")
 	args = append(args, cookiesArgs...)
 	args = append(args, rawURL)
-	command := exec.Command("yt-dlp", args...)
-	if output, err := command.CombinedOutput(); err != nil {
+	if output, err := helpers.RunTool("yt-dlp", args...); err != nil {
 		cleanup()
 		return "", "", func() {}, fmt.Errorf("run yt-dlp for Instagram video: %w: %s", err, output)
 	}

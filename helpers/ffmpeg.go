@@ -66,7 +66,7 @@ func FitVideoToTelegramLimit(path string) (string, func(), error) {
 		return "", func() {}, fmt.Errorf("video exceeds the safe Telegram upload target and ffprobe is unavailable: %w", err)
 	}
 
-	durationOutput, err := exec.Command(ffprobePath, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path).Output()
+	durationOutput, err := RunToolStdout(ffprobePath, "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", path)
 	if err != nil {
 		return "", func() {}, fmt.Errorf("read video duration with ffprobe: %w", err)
 	}
@@ -87,7 +87,7 @@ func FitVideoToTelegramLimit(path string) (string, func(), error) {
 	compressedPath := filepath.Join(tempDir, "compressed.mp4")
 
 	for attempt := 0; attempt < telegramVideoEncodeAttempts; attempt++ {
-		command := exec.Command(ffmpegPath,
+		output, err := RunTool(ffmpegPath,
 			"-hide_banner", "-loglevel", "error", "-y", "-i", path,
 			"-c:v", "libx264", "-preset", "veryfast",
 			"-b:v", strconv.Itoa(videoBitrate),
@@ -95,7 +95,7 @@ func FitVideoToTelegramLimit(path string) (string, func(), error) {
 			"-bufsize", strconv.Itoa(videoBitrate*2),
 			"-c:a", "aac", "-b:a", strconv.Itoa(telegramVideoAudioBitrate),
 			"-movflags", "+faststart", compressedPath)
-		if output, err := command.CombinedOutput(); err != nil {
+		if err != nil {
 			cleanup()
 			return "", func() {}, fmt.Errorf("compress video for Telegram: %w: %s", err, strings.TrimSpace(string(output)))
 		}
@@ -133,13 +133,13 @@ func VideoThumbnail(path string) (string, func(), error) {
 	thumbnailPath := filepath.Join(tempDir, "thumbnail.jpg")
 
 	for _, quality := range []string{"5", "10", "15"} {
-		command := exec.Command(ffmpegPath,
+		output, err := RunTool(ffmpegPath,
 			"-hide_banner", "-loglevel", "error", "-y",
 			"-ss", "0.2", "-i", path,
 			"-frames:v", "1",
 			"-vf", "scale=320:320:force_original_aspect_ratio=decrease",
 			"-q:v", quality, "-update", "1", thumbnailPath)
-		if output, err := command.CombinedOutput(); err != nil {
+		if err != nil {
 			cleanup()
 			return "", func() {}, fmt.Errorf("generate video thumbnail: %w: %s", err, strings.TrimSpace(string(output)))
 		}

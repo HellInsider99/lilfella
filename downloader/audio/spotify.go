@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"lilfella/helpers"
 )
 
 type SpotifyPlatform struct {
@@ -56,7 +58,7 @@ type spotifyTrackResponse struct {
 
 func NewSpotifyPlatform(clientID, clientSecret string) *SpotifyPlatform {
 	return &SpotifyPlatform{
-		client:       http.DefaultClient,
+		client:       helpers.HTTPClient,
 		clientID:     clientID,
 		clientSecret: clientSecret,
 		urlPattern:   regexp.MustCompile(`https?://(?:open\.)?spotify\.com/[^\s]+|https?://spotify\.link/[^\s]+`),

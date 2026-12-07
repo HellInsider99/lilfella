@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -62,7 +61,7 @@ func RedditMedia(rawURL string) ([]RedditMediaItem, string, error) {
 
 	args := append([]string{"--dump-single-json", "--no-warnings", "--skip-download"}, cookiesArgs...)
 	args = append(args, rawURL)
-	output, err := exec.Command("yt-dlp", args...).CombinedOutput()
+	output, err := helpers.RunTool("yt-dlp", args...)
 	if err != nil {
 		if media, ok := RedditImageFromUnsupportedURL(output); ok {
 			return []RedditMediaItem{media}, "", nil
@@ -256,8 +255,7 @@ func RedditVideo(rawURL string) (string, func(), error) {
 	args = append(args, "--merge-output-format", "mp4")
 	args = append(args, cookiesArgs...)
 	args = append(args, rawURL)
-	command := exec.Command("yt-dlp", args...)
-	if output, err := command.CombinedOutput(); err != nil {
+	if output, err := helpers.RunTool("yt-dlp", args...); err != nil {
 		cleanup()
 		return "", func() {}, fmt.Errorf("run yt-dlp for Reddit video: %w: %s", err, output)
 	}

@@ -3,7 +3,6 @@ package helpers
 import (
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -37,7 +36,7 @@ func RunGalleryDL(rawURL string, cookiesArgs []string, extraArgs ...string) (str
 	args = append(args, extraArgs...)
 	args = append(args, cookiesArgs...)
 	args = append(args, rawURL)
-	if output, err := exec.Command("gallery-dl", args...).CombinedOutput(); err != nil {
+	if output, err := RunTool("gallery-dl", args...); err != nil {
 		cleanup()
 		return "", func() {}, fmt.Errorf("run gallery-dl: %w: %s", err, output)
 	}

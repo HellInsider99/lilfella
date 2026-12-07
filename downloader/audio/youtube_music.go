@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"lilfella/helpers"
 )
 
 type YouTubePlatform struct {
@@ -80,7 +82,7 @@ func ParseYouTubeTrackName(rawTitle, fallbackArtist string) (string, string) {
 func NewYouTubePlatform(apiKey string) *YouTubePlatform {
 	return &YouTubePlatform{
 		apiKey:     apiKey,
-		client:     http.DefaultClient,
+		client:     helpers.HTTPClient,
 		urlPattern: regexp.MustCompile(`https?://(?:www\.)?(?:youtube\.com/watch\?v=[^\s&]+|youtu\.be/[^\s?]+|music\.youtube\.com/watch\?v=[^\s&]+)`),
 	}
 }

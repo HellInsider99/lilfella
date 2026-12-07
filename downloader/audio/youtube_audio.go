@@ -8,7 +8,6 @@ import (
 	"log"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -36,8 +35,7 @@ func YouTubeAudio(rawURL string) (string, func(), error) {
 	args := append([]string{"-x", "--audio-format", "mp3", "-o", outputPattern}, helpers.FFmpegLocationArgs()...)
 	args = append(args, cookiesArgs...)
 	args = append(args, rawURL)
-	command := exec.Command("yt-dlp", args...)
-	if output, err := command.CombinedOutput(); err != nil {
+	if output, err := helpers.RunTool("yt-dlp", args...); err != nil {
 		cleanup()
 		log.Printf("downloader: yt-dlp audio command failed after %s: %v; output: %s", time.Since(startedAt).Round(time.Millisecond), err, output)
 		return "", func() {}, fmt.Errorf("run yt-dlp for audio: %w: %s", err, output)

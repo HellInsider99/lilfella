@@ -9,6 +9,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"lilfella/helpers"
 )
 
 type AppleMusicPlatform struct {
@@ -29,7 +31,7 @@ type appleMusicResponse struct {
 
 func NewAppleMusicPlatform() *AppleMusicPlatform {
 	return &AppleMusicPlatform{
-		client:     http.DefaultClient,
+		client:     helpers.HTTPClient,
 		urlPattern: regexp.MustCompile(`https?://music\.apple\.com/[^\s]+`),
 	}
 }

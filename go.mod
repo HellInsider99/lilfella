@@ -1,4 +1,4 @@
-module deezer-bot
+module lilfella
 
 go 1.26.0
 

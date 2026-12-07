@@ -1,0 +1,170 @@
+package main
+
+import (
+	"fmt"
+	"html"
+	"log"
+	"strings"
+
+	"lilfella/downloader/audio"
+
+	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+)
+
+func findSourcePlatform(text string, platforms []audio.Platform) (audio.Platform, bool) {
+	for _, platform := range platforms {
+		if _, ok := platform.ExtractURL(text); ok {
+			return platform, true
+		}
+	}
+	return nil, false
+}
+
+func handleMessage(bot *tgbotapi.BotAPI, message *tgbotapi.Message, platforms []audio.Platform, isGroup bool) {
+	log.Printf("music link processing started: chat_id=%d message_id=%d group=%t", message.Chat.ID, message.MessageID, isGroup)
+	source, ok := findSourcePlatform(message.Text, platforms)
+	if !ok {
+		log.Printf("no supported music link found: chat_id=%d message_id=%d", message.Chat.ID, message.MessageID)
+		if !isGroup {
+			sendReply(bot, message, "❌ Не знайшов підтримуваного музичного посилання 😕")
+		}
+		return
+	}
+	log.Printf("music source identified: platform=%q chat_id=%d message_id=%d", source.Name(), message.Chat.ID, message.MessageID)
+
+	sourceURL, _ := source.ExtractURL(message.Text)
+	status := tgbotapi.NewMessage(message.Chat.ID, "⏳ Посилання отримано. Визначаю трек...")
+	status.DisableNotification = true
+	if isGroup {
+		status.ReplyToMessageID = message.MessageID
+	}
+	statusMessage, err := bot.Send(status)
+	if err != nil {
+		log.Printf("failed to send status message: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
+		return
+	}
+
+	log.Printf("track lookup started: platform=%q chat_id=%d message_id=%d", source.Name(), message.Chat.ID, message.MessageID)
+	track, err := source.TrackFromURL(sourceURL)
+	if err != nil {
+		log.Printf("track lookup failed: platform=%q chat_id=%d message_id=%d: %v", source.Name(), message.Chat.ID, message.MessageID, err)
+		editStatus(bot, message.Chat.ID, statusMessage.MessageID, "❌ Не вдалося прочитати трек 😕")
+		return
+	}
+	log.Printf("track identified: platform=%q artist=%q title=%q chat_id=%d message_id=%d", source.Name(), track.Artist, track.Title, message.Chat.ID, message.MessageID)
+	cleanTitle := audio.CleanTrackTitle(track.Title)
+	cleanArtist := audio.SanitizeSearchArtist(audio.CleanArtistName(track.Artist))
+	if cleanTitle == "" {
+		log.Printf("track title is empty after cleanup: platform=%q chat_id=%d message_id=%d", source.Name(), message.Chat.ID, message.MessageID)
+		editStatus(bot, message.Chat.ID, statusMessage.MessageID, "❌ Не вдалося визначити назву або автора треку 😕")
+		return
+	}
+	searchTrack := track
+	searchTrack.Title = cleanTitle
+	searchTrack.Artist = cleanArtist
+	searchTrack.SourcePlatform = source.Name()
+
+	links := make([]string, 0, len(platforms)-1)
+	youtubeAudioURL := ""
+	for _, target := range platforms {
+		if target == source {
+			continue
+		}
+
+		editStatus(bot, message.Chat.ID, statusMessage.MessageID, fmt.Sprintf("⏳ Шукаю трек у %s...", target.Name()))
+		log.Printf("platform search started: target=%q artist=%q title=%q chat_id=%d message_id=%d", target.Name(), searchTrack.Artist, searchTrack.Title, message.Chat.ID, message.MessageID)
+		targetURL, searchErr := target.SearchTrack(searchTrack)
+		if searchErr == nil {
+			log.Printf("platform search succeeded: target=%q chat_id=%d message_id=%d", target.Name(), message.Chat.ID, message.MessageID)
+			links = append(links, fmt.Sprintf("<a href=\"%s\">%s</a>", html.EscapeString(targetURL), html.EscapeString(target.Name())))
+			if target.Name() == audio.YouTubeMusicName {
+				youtubeAudioURL = targetURL
+			}
+		} else {
+			log.Printf("platform search failed: target=%q artist=%q title=%q chat_id=%d message_id=%d: %v", target.Name(), searchTrack.Artist, searchTrack.Title, message.Chat.ID, message.MessageID, searchErr)
+		}
+	}
+
+	if len(links) == 0 {
+		log.Printf("no platform matches found: artist=%q title=%q chat_id=%d message_id=%d", track.Artist, track.Title, message.Chat.ID, message.MessageID)
+		if isGroup {
+			editStatus(bot, message.Chat.ID, statusMessage.MessageID, "❌ Не вдалося знайти трек на інших платформах")
+		} else {
+			editStatus(bot, message.Chat.ID, statusMessage.MessageID, fmt.Sprintf("❌ Не вдалося знайти трек на інших платформах: %s", strings.TrimSpace(track.Title)))
+		}
+		return
+	}
+
+	links = append(links, fmt.Sprintf("<a href=\"%s\">%s</a>", html.EscapeString(sourceURL), html.EscapeString(source.Name())))
+	result := fmt.Sprintf("✅ <b>%s - %s</b>\n%s", html.EscapeString(strings.TrimSpace(track.Artist)), html.EscapeString(strings.TrimSpace(track.Title)), strings.Join(links, " | "))
+
+	if source.Name() == audio.YouTubeMusicName {
+		youtubeAudioURL = sourceURL
+	}
+
+	if youtubeAudioURL != "" {
+		log.Printf("YouTube audio URL selected: source=%q chat_id=%d message_id=%d", source.Name(), message.Chat.ID, message.MessageID)
+		editStatus(bot, message.Chat.ID, statusMessage.MessageID, "⏳ Завантажую аудіо...")
+		if err := sendYouTubeAudio(bot, message, statusMessage.MessageID, youtubeAudioURL, track.Artist, track.Title, result); err == nil {
+			log.Printf("YouTube audio workflow completed: chat_id=%d message_id=%d", message.Chat.ID, message.MessageID)
+			return
+		} else {
+			log.Printf("YouTube audio workflow failed; sending text fallback: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
+		}
+	} else {
+		log.Printf("YouTube audio skipped: no YouTube Music result available: source=%q chat_id=%d message_id=%d", source.Name(), message.Chat.ID, message.MessageID)
+	}
+
+	editStatusHTML(bot, message.Chat.ID, statusMessage.MessageID, result)
+	log.Printf("music link processing completed with text result: chat_id=%d message_id=%d", message.Chat.ID, message.MessageID)
+}
+
+// sendYouTubeAudio downloads the audio and shows it in place of the status
+// message, falling back to a new reply if the edit fails.
+func sendYouTubeAudio(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, youtubeURL, artist, title, caption string) error {
+	log.Printf("YouTube audio download started: chat_id=%d message_id=%d", message.Chat.ID, message.MessageID)
+	filePath, cleanup, err := audio.YouTubeAudio(youtubeURL)
+	if err != nil {
+		return fmt.Errorf("YouTube audio download failed: %w", err)
+	}
+	defer cleanup()
+	log.Printf("YouTube audio download completed: path=%q chat_id=%d message_id=%d", filePath, message.Chat.ID, message.MessageID)
+
+	title = strings.TrimSpace(title)
+	artist = strings.TrimSpace(artist)
+
+	audioMessage := tgbotapi.NewAudio(message.Chat.ID, tgbotapi.FilePath(filePath))
+	audioMessage.ReplyToMessageID = message.MessageID
+	audioMessage.DisableNotification = true
+	audioMessage.Caption = caption
+	audioMessage.ParseMode = tgbotapi.ModeHTML
+	audioMessage.Title = title
+	audioMessage.Performer = artist
+
+	audioMedia := tgbotapi.NewInputMediaAudio(tgbotapi.FilePath(filePath))
+	setInputMediaCaption(&audioMedia.BaseInputMedia, caption)
+	audioMedia.Title = title
+	audioMedia.Performer = artist
+
+	videoID, err := audio.ExtractYouTubeVideoID(youtubeURL)
+	if err != nil {
+		log.Printf("YouTube audio thumbnail skipped: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
+	} else if thumbnailPath, cleanupThumbnail, thumbnailErr := audio.YouTubeAudioThumbnail(videoID); thumbnailErr != nil {
+		log.Printf("YouTube audio thumbnail unavailable; sending without it: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, thumbnailErr)
+	} else {
+		defer cleanupThumbnail()
+		audioMessage.Thumb = tgbotapi.FilePath(thumbnailPath)
+		audioMedia.Thumb = tgbotapi.FilePath(thumbnailPath)
+	}
+
+	log.Printf("YouTube audio upload started: chat_id=%d message_id=%d", message.Chat.ID, message.MessageID)
+	err = deliverToStatus(bot, message.Chat.ID, statusID, audioMedia, func() error {
+		_, err := bot.Send(audioMessage)
+		return err
+	})
+	if err != nil {
+		return fmt.Errorf("failed to send YouTube audio: %w", err)
+	}
+	log.Printf("YouTube audio upload completed: chat_id=%d message_id=%d", message.Chat.ID, message.MessageID)
+	return nil
+}

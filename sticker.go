@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"strings"
 
+	"lilfella/helpers"
+
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 	"golang.org/x/image/webp"
 )
@@ -27,7 +29,7 @@ func handleSticker(bot *tgbotapi.BotAPI, message *tgbotapi.Message) {
 		extension = ".webm"
 	}
 	fileURL := "https://api.telegram.org/file/bot" + bot.Token + "/" + file.FilePath
-	response, err := http.Get(fileURL)
+	response, err := helpers.HTTPClient.Get(fileURL)
 	if err != nil {
 		log.Printf("failed to download sticker file %s: %v", file.FilePath, err)
 		return

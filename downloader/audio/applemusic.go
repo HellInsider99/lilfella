@@ -76,7 +76,7 @@ func (platform *AppleMusicPlatform) SearchTrack(track Track) (string, error) {
 		return "", err
 	}
 
-	match := findBestAppleMusicMatchForSource(track.DurationMs, CleanTrackTitle(track.Title), CleanArtistName(track.Artist), track.SourcePlatform, results)
+	match := FindBestAppleMusicMatchForSource(track.DurationMs, CleanTrackTitle(track.Title), CleanArtistName(track.Artist), track.SourcePlatform, results)
 	if match != nil {
 		return match.URL, nil
 	}
@@ -86,7 +86,7 @@ func (platform *AppleMusicPlatform) SearchTrack(track Track) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		match = findBestAppleMusicMatchForSource(track.DurationMs, CleanTrackTitle(track.Title), CleanArtistName(track.Artist), track.SourcePlatform, results)
+		match = FindBestAppleMusicMatchForSource(track.DurationMs, CleanTrackTitle(track.Title), CleanArtistName(track.Artist), track.SourcePlatform, results)
 		if match != nil {
 			return match.URL, nil
 		}
@@ -158,19 +158,19 @@ func FindBestAppleMusicMatch(originalDurationMs int, originalCleanTitle, origina
 	return nil
 }
 
-func findBestAppleMusicMatchForSource(originalDurationMs int, originalCleanTitle, originalCleanArtist, sourcePlatform string, results []TrackResult) *TrackResult {
+func FindBestAppleMusicMatchForSource(originalDurationMs int, originalCleanTitle, originalCleanArtist, sourcePlatform string, results []TrackResult) *TrackResult {
 	if strings.EqualFold(sourcePlatform, YouTubeMusicName) {
 		for index := range results {
 			result := &results[index]
-			if CalculateSimilarity(originalCleanTitle, CleanTrackTitle(result.Title)) >= 75.0 && result.URL != "" {
-				return result
-			}
 			durationDifference := originalDurationMs - result.DurationMs
 			if durationDifference < 0 {
 				durationDifference = -durationDifference
 			}
 			if originalDurationMs != 0 && result.DurationMs != 0 && durationDifference > appleMusicDurationToleranceMs {
 				continue
+			}
+			if CalculateSimilarity(originalCleanTitle, CleanTrackTitle(result.Title)) >= 75.0 && result.URL != "" {
+				return result
 			}
 		}
 		return nil

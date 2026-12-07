@@ -52,3 +52,20 @@ Logs are stored in the `bot-logs` Docker volume and remain available after `dock
 ```sh
 sudo docker compose down --volumes
 ```
+
+## Known issues
+
+### YouTube matches can miss tracks
+
+When the bot looks for a Spotify, Deezer or Apple Music track on YouTube, it skips any video whose length differs from the track by more than 10 seconds. Official music videos often run 20–60 seconds longer than the album version because of intros and outros, so they are skipped. The bot then uses the next search result that fits, usually the plain audio upload. If none of the 10 search results fits, the reply has no YouTube Music link and no audio file.
+
+If this happens too often, raise the tolerance for YouTube only (`durationToleranceMs` in `downloader/audio/matching.go` is shared with the Spotify and Deezer matching). Do not remove the check: without it, the bot links to the wrong video whenever a title matches.
+
+### Duplicated code
+
+Several parts of the code are near-copies of each other. A change to one copy must be repeated in the others:
+
+- **Twitter and Reddit posts with several items** (`handleTwitterMedia` and `handleRedditMedia` in `media.go`) each have their own copy of the code that sends photos as albums and videos one by one, in post order.
+- **`TwitterMediaItem` and `RedditMediaItem`** (`downloader/visual/`) are the same `{URL, Type}` struct under two names.
+- **yt-dlp video downloads** in TikTok, Reddit, Instagram and YouTube Shorts (`downloader/visual/`) repeat the same steps: create a temp folder, run yt-dlp, find the `.mp4`, shrink it to fit Telegram's 50 MB limit.
+- **Track matching** (`downloader/audio/`): `FindBestMatchForSource` and `FindBestAppleMusicMatchForSource` differ only in the allowed duration difference (10 s and 15 s). The duration-difference calculation is written out five times across `matching.go` and `applemusic.go`.

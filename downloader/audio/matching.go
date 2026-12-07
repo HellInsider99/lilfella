@@ -157,15 +157,15 @@ func FindBestMatchForSource(originalDurationMs int, originalCleanTitle, original
 	if strings.EqualFold(sourcePlatform, YouTubeMusicName) {
 		for index := range results {
 			result := &results[index]
-			if CalculateSimilarity(originalCleanTitle, CleanTrackTitle(result.Title)) >= 75.0 && result.URL != "" {
-				return result
-			}
 			durationDifference := originalDurationMs - result.DurationMs
 			if durationDifference < 0 {
 				durationDifference = -durationDifference
 			}
 			if originalDurationMs != 0 && result.DurationMs != 0 && durationDifference > durationToleranceMs {
 				continue
+			}
+			if CalculateSimilarity(originalCleanTitle, CleanTrackTitle(result.Title)) >= 75.0 && result.URL != "" {
+				return result
 			}
 		}
 	}
@@ -178,16 +178,16 @@ func FindBestYouTubeMatch(originalDurationMs int, originalCleanTitle string, res
 	}
 
 	for index := range results {
-		cleanResultTitle := CleanTrackTitle(results[index].Title)
-		if strings.Contains(cleanResultTitle, originalCleanTitle) {
-			return &results[index]
-		}
 		durationDifference := originalDurationMs - results[index].DurationMs
 		if durationDifference < 0 {
 			durationDifference = -durationDifference
 		}
-		if durationDifference > durationToleranceMs {
+		if originalDurationMs != 0 && results[index].DurationMs != 0 && durationDifference > durationToleranceMs {
 			continue
+		}
+		cleanResultTitle := CleanTrackTitle(results[index].Title)
+		if strings.Contains(cleanResultTitle, originalCleanTitle) {
+			return &results[index]
 		}
 	}
 	return nil

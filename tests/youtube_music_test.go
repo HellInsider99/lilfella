@@ -115,3 +115,23 @@ func TestFindBestYouTubeMatch(t *testing.T) {
 		t.Fatalf("FindBestYouTubeMatch() = %#v, want nil for title mismatch", match)
 	}
 }
+
+func TestFindBestYouTubeMatchSkipsDurationMismatch(t *testing.T) {
+	results := []audio.TrackResult{
+		{Title: "Track Name (Official Video)", DurationMs: 260000, URL: "https://example.com/music-video"},
+		{Title: "Track Name", DurationMs: 201000, URL: "https://example.com/audio"},
+	}
+
+	match := audio.FindBestYouTubeMatch(200000, "track name", results)
+	if match == nil || match.URL != "https://example.com/audio" {
+		t.Fatalf("FindBestYouTubeMatch() = %#v, want the result within 10 seconds", match)
+	}
+}
+
+func TestFindBestYouTubeMatchSkipsDurationCheckWhenUnknown(t *testing.T) {
+	results := []audio.TrackResult{{Title: "Track Name", DurationMs: 260000, URL: "https://example.com/video"}}
+
+	if match := audio.FindBestYouTubeMatch(0, "track name", results); match == nil {
+		t.Fatal("FindBestYouTubeMatch() = nil, want match when the original duration is unknown")
+	}
+}

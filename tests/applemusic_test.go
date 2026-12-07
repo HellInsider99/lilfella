@@ -97,3 +97,15 @@ func TestFindBestAppleMusicMatchRejectsStrongTextWithoutURL(t *testing.T) {
 		t.Fatalf("FindBestAppleMusicMatch() = %#v, want nil without trackViewUrl", match)
 	}
 }
+
+func TestFindBestAppleMusicMatchForSourceRejectsYouTubeDurationMismatch(t *testing.T) {
+	results := []audio.TrackResult{
+		{Title: "Song", Artist: "Different Artist", DurationMs: 230000, URL: "https://music.apple.com/too-long"},
+		{Title: "Song", Artist: "Different Artist", DurationMs: 210000, URL: "https://music.apple.com/song"},
+	}
+
+	match := audio.FindBestAppleMusicMatchForSource(200000, "song", "original artist", "YouTube Music", results)
+	if match == nil || match.URL != "https://music.apple.com/song" {
+		t.Fatalf("FindBestAppleMusicMatchForSource() = %#v, want the result within 15 seconds", match)
+	}
+}

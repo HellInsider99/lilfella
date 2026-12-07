@@ -169,3 +169,29 @@ func TestFindBestMatchForSourceRelaxesYouTubeArtistValidation(t *testing.T) {
 		t.Fatalf("FindBestMatchForSource() = %#v for Spotify artist mismatch, want nil", match)
 	}
 }
+
+func TestFindBestMatchForSourceRejectsYouTubeDurationMismatch(t *testing.T) {
+	results := []audio.TrackResult{{
+		Title:      "Song",
+		Artist:     "Different Artist",
+		DurationMs: 230000,
+		URL:        "https://example.com/song",
+	}}
+
+	if match := audio.FindBestMatchForSource(200000, "song", "original artist", "YouTube Music", results); match != nil {
+		t.Fatalf("FindBestMatchForSource() = %#v, want nil for a 30-second duration difference", match)
+	}
+}
+
+func TestFindBestMatchForSourceSkipsYouTubeDurationCheckWhenUnknown(t *testing.T) {
+	results := []audio.TrackResult{{
+		Title:      "Song",
+		Artist:     "Different Artist",
+		DurationMs: 230000,
+		URL:        "https://example.com/song",
+	}}
+
+	if match := audio.FindBestMatchForSource(0, "song", "original artist", "YouTube Music", results); match == nil {
+		t.Fatal("FindBestMatchForSource() = nil, want match when the original duration is unknown")
+	}
+}

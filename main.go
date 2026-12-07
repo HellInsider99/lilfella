@@ -887,7 +887,9 @@ func deleteMessage(bot *tgbotapi.BotAPI, chatID int64, messageID int) {
 	if messageID == 0 {
 		return
 	}
-	if _, err := bot.Send(tgbotapi.NewDeleteMessage(chatID, messageID)); err != nil {
+	// deleteMessage returns `true`, not a Message, so it must go through
+	// Request: Send would fail to decode the response even on success.
+	if _, err := bot.Request(tgbotapi.NewDeleteMessage(chatID, messageID)); err != nil {
 		log.Printf("failed to delete message: %v", err)
 		return
 	}

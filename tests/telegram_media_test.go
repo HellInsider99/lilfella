@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"deezer-bot/helpers"
+	"lilfella/helpers"
 )
 
 func TestChunkSlice(t *testing.T) {

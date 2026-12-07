@@ -3,7 +3,7 @@ package tests
 import (
 	"testing"
 
-	"deezer-bot/downloader/audio"
+	"lilfella/downloader/audio"
 )
 
 func TestAppleMusicTrackID(t *testing.T) {

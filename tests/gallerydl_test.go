@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"deezer-bot/helpers"
+	"lilfella/helpers"
 )
 
 func TestCollectMediaFilesOrdersAndClassifies(t *testing.T) {

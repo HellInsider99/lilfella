@@ -123,24 +123,6 @@ func ParseTwitterMedia(payload TwitterResponse) []TwitterMediaItem {
 	return media
 }
 
-func TwitterVideoURL(rawURL string) (string, error) {
-	media, _, err := TwitterMedia(rawURL)
-	if err != nil {
-		return "", err
-	}
-	for _, item := range media {
-		if item.Type == "video" || item.Type == "animated_gif" {
-			return item.URL, nil
-		}
-	}
-	for _, item := range media {
-		if item.Type != "image" {
-			return item.URL, nil
-		}
-	}
-	return "", fmt.Errorf("Twitter video URL not found")
-}
-
 func inferTwitterMediaType(rawURL string) string {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {

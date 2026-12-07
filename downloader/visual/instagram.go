@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"deezer-bot/helpers"
+	"lilfella/helpers"
 )
 
 var instagramPostPathPattern = regexp.MustCompile(`^/(?:reels?|p)/([A-Za-z0-9_-]+)/?$`)
@@ -85,11 +85,6 @@ func instagramGalleryDLMedia(rawURL string) (InstagramPost, func(), error) {
 	return InstagramPost{Items: items, Description: description}, cleanup, nil
 }
 
-func InstagramReel(rawURL string) (string, func(), error) {
-	videoPath, _, cleanup, err := instagramYtDlpVideo(rawURL)
-	return videoPath, cleanup, err
-}
-
 // instagramYtDlpVideo downloads an Instagram video with yt-dlp and returns its
 // path and the post caption.
 func instagramYtDlpVideo(rawURL string) (string, string, func(), error) {
@@ -103,7 +98,7 @@ func instagramYtDlpVideo(rawURL string) (string, string, func(), error) {
 	}
 	defer cleanupCookies()
 
-	tempDir, err := os.MkdirTemp("", "spotideezer-instagram-")
+	tempDir, err := os.MkdirTemp("", "lilfella-instagram-")
 	if err != nil {
 		return "", "", func() {}, fmt.Errorf("create Instagram temp directory: %w", err)
 	}

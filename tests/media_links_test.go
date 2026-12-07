@@ -3,7 +3,7 @@ package tests
 import (
 	"testing"
 
-	"deezer-bot/downloader/visual"
+	"lilfella/downloader/visual"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )

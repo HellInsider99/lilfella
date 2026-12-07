@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"deezer-bot/helpers"
+	"lilfella/helpers"
 )
 
 func TestReadMetadataText(t *testing.T) {

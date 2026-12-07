@@ -4,7 +4,7 @@ import (
 	"encoding/json"
 	"testing"
 
-	"deezer-bot/downloader/visual"
+	"lilfella/downloader/visual"
 )
 
 func TestParseTwitterMediaPrefersExtendedTypes(t *testing.T) {

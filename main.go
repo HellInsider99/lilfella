@@ -7,9 +7,9 @@ import (
 	"os"
 	"strings"
 
-	"deezer-bot/downloader/audio"
-	"deezer-bot/downloader/visual"
-	"deezer-bot/helpers"
+	"lilfella/downloader/audio"
+	"lilfella/downloader/visual"
+	"lilfella/helpers"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )

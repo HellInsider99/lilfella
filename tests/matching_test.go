@@ -3,7 +3,7 @@ package tests
 import (
 	"testing"
 
-	"deezer-bot/downloader/audio"
+	"lilfella/downloader/audio"
 )
 
 func TestCleanTrackTitle(t *testing.T) {
@@ -52,7 +52,7 @@ func TestSanitizeSearchArtist(t *testing.T) {
 	}
 }
 
-func TestSplitCollaboratingArtists(t *testing.T) {
+func TestCleanCollaboratingArtistsSplitsDelimiters(t *testing.T) {
 	tests := []struct {
 		input string
 		want  []string
@@ -68,13 +68,13 @@ func TestSplitCollaboratingArtists(t *testing.T) {
 	}
 
 	for _, test := range tests {
-		got := audio.SplitCollaboratingArtists(test.input)
+		got := audio.CleanCollaboratingArtists(test.input)
 		if len(got) != len(test.want) {
-			t.Fatalf("SplitCollaboratingArtists(%q) = %#v, want %#v", test.input, got, test.want)
+			t.Fatalf("CleanCollaboratingArtists(%q) = %#v, want %#v", test.input, got, test.want)
 		}
 		for index := range got {
 			if got[index] != test.want[index] {
-				t.Errorf("SplitCollaboratingArtists(%q)[%d] = %q, want %q", test.input, index, got[index], test.want[index])
+				t.Errorf("CleanCollaboratingArtists(%q)[%d] = %q, want %q", test.input, index, got[index], test.want[index])
 			}
 		}
 	}

@@ -9,7 +9,7 @@ import (
 	"regexp"
 	"strings"
 
-	"deezer-bot/helpers"
+	"lilfella/helpers"
 )
 
 var (
@@ -31,7 +31,7 @@ func TikTokVideo(rawURL string) (string, string, func(), error) {
 	}
 	defer cleanupCookies()
 
-	tempDir, err := os.MkdirTemp("", "spotideezer-tiktok-")
+	tempDir, err := os.MkdirTemp("", "lilfella-tiktok-")
 	if err != nil {
 		return "", "", func() {}, fmt.Errorf("create TikTok temp directory: %w", err)
 	}

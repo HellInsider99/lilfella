@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strings"
 
-	"deezer-bot/helpers"
+	"lilfella/helpers"
 )
 
 type RedditMediaItem struct {
@@ -245,7 +245,7 @@ func RedditVideo(rawURL string) (string, func(), error) {
 		return "", func() {}, fmt.Errorf("configure yt-dlp cookies: %w", err)
 	}
 	defer cleanupCookies()
-	tempDir, err := os.MkdirTemp("", "spotideezer-reddit-")
+	tempDir, err := os.MkdirTemp("", "lilfella-reddit-")
 	if err != nil {
 		return "", func() {}, fmt.Errorf("create Reddit temp directory: %w", err)
 	}

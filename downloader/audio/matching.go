@@ -49,18 +49,6 @@ func SanitizeSearchArtist(artist string) string {
 	}
 }
 
-func SplitCollaboratingArtists(artist string) []string {
-	normalized := artistDelimiterPattern.ReplaceAllString(artist, ", ")
-	parts := strings.Split(normalized, ",")
-	artists := make([]string, 0, len(parts))
-	for _, part := range parts {
-		if cleaned := strings.TrimSpace(part); cleaned != "" {
-			artists = append(artists, cleaned)
-		}
-	}
-	return artists
-}
-
 func CleanCollaboratingArtists(artist string) []string {
 	normalized := artistDelimiterPattern.ReplaceAllString(artist, ", ")
 	parts := strings.Split(normalized, ",")
@@ -96,7 +84,7 @@ func CalculateSimilarity(a, b string) float64 {
 			if left[row-1] != right[column-1] {
 				cost = 1
 			}
-			current[column] = minInt(
+			current[column] = min(
 				current[column-1]+1,
 				previous[column]+1,
 				previous[column-1]+cost,
@@ -203,14 +191,4 @@ func FindBestYouTubeMatch(originalDurationMs int, originalCleanTitle string, res
 		}
 	}
 	return nil
-}
-
-func minInt(values ...int) int {
-	minimum := values[0]
-	for _, value := range values[1:] {
-		if value < minimum {
-			minimum = value
-		}
-	}
-	return minimum
 }

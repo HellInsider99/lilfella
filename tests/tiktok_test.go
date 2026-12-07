@@ -3,7 +3,7 @@ package tests
 import (
 	"testing"
 
-	"deezer-bot/downloader/visual"
+	"lilfella/downloader/visual"
 )
 
 func TestValidateTikTokURL(t *testing.T) {

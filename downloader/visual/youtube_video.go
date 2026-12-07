@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"deezer-bot/helpers"
+	"lilfella/helpers"
 )
 
 // YouTubeVideo downloads a YouTube video (Shorts) with yt-dlp and returns its
@@ -21,7 +21,7 @@ func YouTubeVideo(rawURL string) (string, string, func(), error) {
 		return "", "", func() {}, fmt.Errorf("configure yt-dlp cookies: %w", err)
 	}
 	defer cleanupCookies()
-	tempDir, err := os.MkdirTemp("", "spotideezer-youtube-video-")
+	tempDir, err := os.MkdirTemp("", "lilfella-youtube-video-")
 	if err != nil {
 		log.Printf("downloader: create YouTube video temp directory failed: %v", err)
 		return "", "", func() {}, fmt.Errorf("create YouTube temp directory: %w", err)

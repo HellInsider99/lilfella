@@ -125,7 +125,7 @@ func VideoThumbnail(path string) (string, func(), error) {
 		return "", func() {}, fmt.Errorf("find ffmpeg for video thumbnail: %w", err)
 	}
 
-	tempDir, err := os.MkdirTemp("", "telegram-video-thumb-")
+	tempDir, err := os.MkdirTemp("", "lilfella-video-thumb-")
 	if err != nil {
 		return "", func() {}, fmt.Errorf("create video thumbnail temp directory: %w", err)
 	}

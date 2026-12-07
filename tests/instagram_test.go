@@ -3,7 +3,7 @@ package tests
 import (
 	"testing"
 
-	"deezer-bot/downloader/visual"
+	"lilfella/downloader/visual"
 )
 
 func TestInstagramShortcode(t *testing.T) {
@@ -28,17 +28,6 @@ func TestInstagramShortcode(t *testing.T) {
 				t.Fatalf("InstagramShortcode(%q) = %q, want %q", test.url, got, test.want)
 			}
 		})
-	}
-}
-
-func TestInstagramReelRejectsURLWithoutShortcode(t *testing.T) {
-	path, cleanup, err := visual.InstagramReel("https://www.instagram.com/accounts/login/")
-	if err == nil {
-		cleanup()
-		t.Fatal("InstagramReel() error = nil, want missing-shortcode error")
-	}
-	if path != "" {
-		t.Errorf("InstagramReel() path = %q, want empty", path)
 	}
 }
 

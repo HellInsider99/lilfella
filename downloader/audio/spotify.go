@@ -31,11 +31,6 @@ type spotifyTokenResponse struct {
 	ExpiresIn   int    `json:"expires_in"`
 }
 
-type spotifyOEmbedResponse struct {
-	Title      string `json:"title"`
-	AuthorName string `json:"author_name"`
-}
-
 type spotifySearchResponse struct {
 	Tracks struct {
 		Items []struct {

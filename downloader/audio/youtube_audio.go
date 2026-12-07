@@ -12,7 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
-	"deezer-bot/helpers"
+	"lilfella/helpers"
 )
 
 const telegramAudioThumbnailMaxSize = 200_000
@@ -25,7 +25,7 @@ func YouTubeAudio(rawURL string) (string, func(), error) {
 		return "", func() {}, fmt.Errorf("configure yt-dlp cookies: %w", err)
 	}
 	defer cleanupCookies()
-	tempDir, err := os.MkdirTemp("", "spotideezer-youtube-audio-")
+	tempDir, err := os.MkdirTemp("", "lilfella-youtube-audio-")
 	if err != nil {
 		log.Printf("downloader: create YouTube audio temp directory failed: %v", err)
 		return "", func() {}, fmt.Errorf("create YouTube audio temp directory: %w", err)
@@ -91,7 +91,7 @@ func YouTubeAudioThumbnail(videoID string) (string, func(), error) {
 		return "", func() {}, fmt.Errorf("YouTube audio thumbnail dimensions exceed Telegram's 320x320 limit")
 	}
 
-	thumbnailFile, err := os.CreateTemp("", "telegram-audio-thumbnail-*.jpg")
+	thumbnailFile, err := os.CreateTemp("", "lilfella-audio-thumbnail-*.jpg")
 	if err != nil {
 		return "", func() {}, fmt.Errorf("create YouTube audio thumbnail file: %w", err)
 	}

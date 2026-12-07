@@ -6,7 +6,7 @@ import (
 	"reflect"
 	"testing"
 
-	"deezer-bot/helpers"
+	"lilfella/helpers"
 )
 
 func TestYtDlpCookiesArgs(t *testing.T) {

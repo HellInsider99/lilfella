@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"deezer-bot/helpers"
+	"lilfella/helpers"
 )
 
 func TestFitVideoToTelegramLimitLeavesSmallFileUnchanged(t *testing.T) {

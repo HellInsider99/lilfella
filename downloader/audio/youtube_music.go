@@ -325,39 +325,3 @@ func ParseYouTubeDuration(duration string) (int, error) {
 	}
 	return (values[0]*3600 + values[1]*60 + values[2]) * 1000, nil
 }
-
-func SearchYouTubeMusic(apiKey, artist, track string) (string, error) {
-	return SearchYouTubeMusicWithClient(http.DefaultClient, apiKey, artist, track)
-}
-
-func SearchYouTubeMusicWithClient(client *http.Client, apiKey, artist, track string) (string, error) {
-	if apiKey == "" {
-		return "", fmt.Errorf("YouTube API key is not set")
-	}
-
-	params := url.Values{
-		"part":       {"snippet"},
-		"type":       {"video"},
-		"maxResults": {"1"},
-		"q":          {strings.TrimSpace(artist + " " + track)},
-		"key":        {apiKey},
-	}
-	response, err := client.Get("https://www.googleapis.com/youtube/v3/search?" + params.Encode())
-	if err != nil {
-		return "", err
-	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("YouTube search API returned %s", response.Status)
-	}
-
-	var searchResponse youtubeSearchResponse
-	if err := json.NewDecoder(response.Body).Decode(&searchResponse); err != nil {
-		return "", err
-	}
-	if len(searchResponse.Items) == 0 || searchResponse.Items[0].ID.VideoID == "" {
-		return "", fmt.Errorf("YouTube track not found")
-	}
-
-	return "https://music.youtube.com/watch?v=" + url.QueryEscape(searchResponse.Items[0].ID.VideoID), nil
-}

@@ -67,7 +67,7 @@ func deliverMediaFiles(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID
 	}
 
 	item := media[0]
-	if item.Type != "image" {
+	if item.Type != helpers.MediaImage {
 		return deliverLocalVideo(bot, message, statusID, item.Path, captionHTML)
 	}
 	photo := tgbotapi.NewInputMediaPhoto(tgbotapi.FilePath(item.Path))
@@ -196,7 +196,7 @@ func sendMediaFiles(bot *tgbotapi.BotAPI, message *tgbotapi.Message, media []hel
 		}
 		if len(group) == 1 {
 			item := group[0]
-			if item.Type == "image" {
+			if item.Type == helpers.MediaImage {
 				photo := tgbotapi.NewPhoto(message.Chat.ID, tgbotapi.FilePath(item.Path))
 				if caption != "" {
 					photo.Caption = caption
@@ -232,7 +232,7 @@ func sendMediaFileAlbum(bot *tgbotapi.BotAPI, message *tgbotapi.Message, group [
 			caption, parseMode = captionHTML, tgbotapi.ModeHTML
 		}
 
-		if item.Type == "image" {
+		if item.Type == helpers.MediaImage {
 			photo := tgbotapi.NewInputMediaPhoto(tgbotapi.FilePath(item.Path))
 			photo.Caption = caption
 			photo.ParseMode = parseMode

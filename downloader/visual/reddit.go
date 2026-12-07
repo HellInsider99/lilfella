@@ -100,7 +100,7 @@ func RedditImageFromUnsupportedURL(output []byte) (RedditMediaItem, bool) {
 	ext := strings.ToLower(filepath.Ext(parsedMediaURL.Path))
 	switch ext {
 	case ".jpg", ".jpeg", ".png", ".gif", ".webp":
-		return RedditMediaItem{URL: mediaURL, Type: "image"}, true
+		return RedditMediaItem{URL: mediaURL, Type: helpers.MediaImage}, true
 	default:
 		return RedditMediaItem{}, false
 	}
@@ -168,7 +168,7 @@ func collectRedditYTDlpMedia(entry redditYTDlpEntry, items *[]RedditMediaItem, s
 			key = "video"
 		}
 		if !seen[key] {
-			*items = append(*items, RedditMediaItem{URL: rawMediaURL, Type: "video"})
+			*items = append(*items, RedditMediaItem{URL: rawMediaURL, Type: helpers.MediaVideo})
 			seen[key] = true
 		}
 		break
@@ -214,10 +214,10 @@ func isHTTPURL(rawURL string) bool {
 func inferRedditMediaType(entry redditYTDlpEntry) string {
 	ext := strings.ToLower(strings.TrimPrefix(entry.Ext, "."))
 	if ext == "jpg" || ext == "jpeg" || ext == "png" || ext == "gif" || ext == "webp" {
-		return "image"
+		return helpers.MediaImage
 	}
 	if entry.Vcodec != "" && !strings.EqualFold(entry.Vcodec, "none") {
-		return "video"
+		return helpers.MediaVideo
 	}
 	if strings.HasPrefix(strings.ToLower(entry.URL), "http") {
 		parsed, err := url.Parse(entry.URL)
@@ -225,14 +225,14 @@ func inferRedditMediaType(entry redditYTDlpEntry) string {
 			host := strings.ToLower(parsed.Hostname())
 			pathExt := strings.ToLower(strings.TrimPrefix(filepath.Ext(parsed.Path), "."))
 			if host == "i.redd.it" || pathExt == "jpg" || pathExt == "jpeg" || pathExt == "png" || pathExt == "gif" || pathExt == "webp" {
-				return "image"
+				return helpers.MediaImage
 			}
 			if pathExt == "mp4" || pathExt == "webm" || pathExt == "m3u8" {
-				return "video"
+				return helpers.MediaVideo
 			}
 		}
 	}
-	return "video"
+	return helpers.MediaVideo
 }
 
 func RedditVideo(rawURL string) (string, func(), error) {

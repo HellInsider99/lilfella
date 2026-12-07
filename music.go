@@ -77,7 +77,7 @@ func handleMessage(bot *tgbotapi.BotAPI, message *tgbotapi.Message, platforms []
 		if searchErr == nil {
 			log.Printf("platform search succeeded: target=%q chat_id=%d message_id=%d", target.Name(), message.Chat.ID, message.MessageID)
 			links = append(links, fmt.Sprintf("<a href=\"%s\">%s</a>", html.EscapeString(targetURL), html.EscapeString(target.Name())))
-			if target.Name() == "YouTube Music" {
+			if target.Name() == audio.YouTubeMusicName {
 				youtubeAudioURL = targetURL
 			}
 		} else {
@@ -98,7 +98,7 @@ func handleMessage(bot *tgbotapi.BotAPI, message *tgbotapi.Message, platforms []
 	links = append(links, fmt.Sprintf("<a href=\"%s\">%s</a>", html.EscapeString(sourceURL), html.EscapeString(source.Name())))
 	result := fmt.Sprintf("✅ <b>%s - %s</b>\n%s", html.EscapeString(strings.TrimSpace(track.Artist)), html.EscapeString(strings.TrimSpace(track.Title)), strings.Join(links, " | "))
 
-	if source.Name() == "YouTube Music" {
+	if source.Name() == audio.YouTubeMusicName {
 		youtubeAudioURL = sourceURL
 	}
 

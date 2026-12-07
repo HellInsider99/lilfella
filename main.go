@@ -58,20 +58,25 @@ func main() {
 			log.Printf("downloadable media detected: type=%s chat_id=%d message_id=%d", mediaType, update.Message.Chat.ID, update.Message.MessageID)
 			if update.Message.Chat.IsPrivate() {
 				handleDownloadableMedia(bot, update.Message, mediaURL, mediaType)
-			} else if update.Message.Chat.Type == "group" || update.Message.Chat.Type == "supergroup" {
+			} else if isGroupChat(update.Message.Chat) {
 				go handleDownloadableMedia(bot, update.Message, mediaURL, mediaType)
 			}
 			continue
 		}
 
-		switch update.Message.Chat.Type {
-		case "group", "supergroup":
+		switch {
+		case isGroupChat(update.Message.Chat):
 			if _, ok := findSourcePlatform(update.Message.Text, platforms); !ok {
 				continue
 			}
 			go handleMessage(bot, update.Message, platforms, true)
-		case "private":
+		case update.Message.Chat.IsPrivate():
 			handleMessage(bot, update.Message, platforms, false)
 		}
 	}
+}
+
+// isGroupChat reports whether chat is a group or a supergroup.
+func isGroupChat(chat *tgbotapi.Chat) bool {
+	return chat.IsGroup() || chat.IsSuperGroup()
 }

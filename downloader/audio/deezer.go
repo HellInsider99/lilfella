@@ -41,7 +41,7 @@ func NewDeezerPlatform() *DeezerPlatform {
 }
 
 func (platform *DeezerPlatform) Name() string {
-	return "Deezer"
+	return DeezerName
 }
 
 func (platform *DeezerPlatform) ExtractURL(text string) (string, bool) {

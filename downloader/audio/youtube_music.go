@@ -86,7 +86,7 @@ func NewYouTubePlatform(apiKey string) *YouTubePlatform {
 }
 
 func (platform *YouTubePlatform) Name() string {
-	return "YouTube Music"
+	return YouTubeMusicName
 }
 
 func (platform *YouTubePlatform) ExtractURL(text string) (string, bool) {

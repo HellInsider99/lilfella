@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"lilfella/helpers"
 )
 
 type TwitterResponse struct {
@@ -129,11 +131,11 @@ func inferTwitterMediaType(rawURL string) string {
 		return ""
 	}
 	if strings.EqualFold(filepath.Ext(parsed.Path), ".mp4") || strings.EqualFold(parsed.Hostname(), "video.twimg.com") {
-		return "video"
+		return helpers.MediaVideo
 	}
 	if strings.EqualFold(parsed.Hostname(), "pbs.twimg.com") || strings.EqualFold(filepath.Ext(parsed.Path), ".jpg") ||
 		strings.EqualFold(filepath.Ext(parsed.Path), ".jpeg") || strings.EqualFold(filepath.Ext(parsed.Path), ".png") {
-		return "image"
+		return helpers.MediaImage
 	}
 	return ""
 }

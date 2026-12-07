@@ -39,7 +39,7 @@ func InstagramMedia(rawURL string) (InstagramPost, func(), error) {
 		return InstagramPost{}, func() {}, fmt.Errorf("gallery-dl: %v; yt-dlp fallback: %w", galleryErr, ytErr)
 	}
 	return InstagramPost{
-		Items:       []helpers.MediaFile{{Path: videoPath, Type: "video"}},
+		Items:       []helpers.MediaFile{{Path: videoPath, Type: helpers.MediaVideo}},
 		Description: description,
 	}, videoCleanup, nil
 }
@@ -71,7 +71,7 @@ func instagramGalleryDLMedia(rawURL string) (InstagramPost, func(), error) {
 	description := helpers.ReadMetadataText(tempDir, "description")
 
 	for i, item := range items {
-		if item.Type != "video" {
+		if item.Type != helpers.MediaVideo {
 			continue
 		}
 		fittedPath, compressionCleanup, err := helpers.FitVideoToTelegramLimit(item.Path)

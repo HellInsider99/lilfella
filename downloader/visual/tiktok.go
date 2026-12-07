@@ -99,7 +99,7 @@ func TikTokPhotos(rawURL string) ([]helpers.MediaFile, string, func(), error) {
 	description := helpers.ReadMetadataText(tempDir, "desc", "description")
 	var images []helpers.MediaFile
 	for _, file := range files {
-		if file.Type == "image" {
+		if file.Type == helpers.MediaImage {
 			images = append(images, file)
 		}
 	}

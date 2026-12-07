@@ -8,10 +8,17 @@ import (
 	"strings"
 )
 
+// Media item types, used in MediaFile.Type and the downloaders' media items.
+const (
+	MediaImage       = "image"
+	MediaVideo       = "video"
+	MediaAnimatedGIF = "animated_gif" // X/Twitter GIF, sent to Telegram as a video
+)
+
 // MediaFile is a downloaded media file.
 type MediaFile struct {
 	Path string
-	Type string // "image" or "video"
+	Type string // MediaImage or MediaVideo
 }
 
 // RunGalleryDL downloads rawURL with gallery-dl into a new temp directory,
@@ -53,9 +60,9 @@ func CollectMediaFiles(dir string) ([]MediaFile, error) {
 		var mediaType string
 		switch strings.ToLower(filepath.Ext(entry.Name())) {
 		case ".jpg", ".jpeg", ".png", ".webp", ".heic":
-			mediaType = "image"
+			mediaType = MediaImage
 		case ".mp4", ".mov":
-			mediaType = "video"
+			mediaType = MediaVideo
 		default:
 			continue
 		}

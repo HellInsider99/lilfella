@@ -64,7 +64,7 @@ func NewSpotifyPlatform(clientID, clientSecret string) *SpotifyPlatform {
 }
 
 func (platform *SpotifyPlatform) Name() string {
-	return "Spotify"
+	return SpotifyName
 }
 
 func (platform *SpotifyPlatform) ExtractURL(text string) (string, bool) {

@@ -15,23 +15,32 @@ var (
 	tiktokURLPattern    = regexp.MustCompile(`https?://(?:(?:www|m)\.)?tiktok\.com/(?:@[^/\s]+/(?:video|photo)/\d+|t/[^/\s]+)[^\s]*|https?://(?:vm|vt)\.tiktok\.com/[^\s]+`)
 )
 
+// Link types returned by FindDownloadableMedia.
+const (
+	LinkTwitter       = "twitter"
+	LinkInstagram     = "instagram"
+	LinkReddit        = "reddit"
+	LinkYouTubeShorts = "youtube-video"
+	LinkTikTok        = "tiktok"
+)
+
 // FindDownloadableMedia returns the first supported media link in text and its
-// type: "twitter", "instagram", "reddit", "youtube-video" or "tiktok".
+// link type, one of the Link constants.
 func FindDownloadableMedia(text string) (string, string, bool) {
 	if match := twitterURLPattern.FindString(text); match != "" {
-		return strings.TrimRight(match, ".,!?)]}"), "twitter", true
+		return strings.TrimRight(match, ".,!?)]}"), LinkTwitter, true
 	}
 	if match := instagramURLPattern.FindString(text); match != "" {
-		return strings.TrimRight(match, ".,!?)]}"), "instagram", true
+		return strings.TrimRight(match, ".,!?)]}"), LinkInstagram, true
 	}
 	if match := redditURLPattern.FindString(text); match != "" {
-		return strings.TrimRight(match, ".,!?)]}"), "reddit", true
+		return strings.TrimRight(match, ".,!?)]}"), LinkReddit, true
 	}
 	if match := shortsURLPattern.FindString(text); match != "" {
-		return strings.TrimRight(match, ".,!?)]}"), "youtube-video", true
+		return strings.TrimRight(match, ".,!?)]}"), LinkYouTubeShorts, true
 	}
 	if match := tiktokURLPattern.FindString(text); match != "" {
-		return strings.TrimRight(match, ".,!?)]}"), "tiktok", true
+		return strings.TrimRight(match, ".,!?)]}"), LinkTikTok, true
 	}
 	return "", "", false
 }

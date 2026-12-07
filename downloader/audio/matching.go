@@ -154,7 +154,7 @@ func FindBestMatch(originalDurationMs int, originalCleanTitle, originalCleanArti
 }
 
 func FindBestMatchForSource(originalDurationMs int, originalCleanTitle, originalCleanArtist, sourcePlatform string, results []TrackResult) *TrackResult {
-	if strings.EqualFold(sourcePlatform, "YouTube Music") {
+	if strings.EqualFold(sourcePlatform, YouTubeMusicName) {
 		for index := range results {
 			result := &results[index]
 			if CalculateSimilarity(originalCleanTitle, CleanTrackTitle(result.Title)) >= 75.0 && result.URL != "" {

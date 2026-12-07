@@ -35,7 +35,7 @@ func NewAppleMusicPlatform() *AppleMusicPlatform {
 }
 
 func (platform *AppleMusicPlatform) Name() string {
-	return "Apple Music"
+	return AppleMusicName
 }
 
 func (platform *AppleMusicPlatform) ExtractURL(text string) (string, bool) {
@@ -159,7 +159,7 @@ func FindBestAppleMusicMatch(originalDurationMs int, originalCleanTitle, origina
 }
 
 func findBestAppleMusicMatchForSource(originalDurationMs int, originalCleanTitle, originalCleanArtist, sourcePlatform string, results []TrackResult) *TrackResult {
-	if strings.EqualFold(sourcePlatform, "YouTube Music") {
+	if strings.EqualFold(sourcePlatform, YouTubeMusicName) {
 		for index := range results {
 			result := &results[index]
 			if CalculateSimilarity(originalCleanTitle, CleanTrackTitle(result.Title)) >= 75.0 && result.URL != "" {

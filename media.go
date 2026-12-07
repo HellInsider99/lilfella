@@ -16,7 +16,7 @@ func handleDownloadableMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, ra
 	log.Printf("media download started: type=%s chat_id=%d message_id=%d", mediaType, message.Chat.ID, message.MessageID)
 	status := tgbotapi.NewMessage(message.Chat.ID, "⏳ Посилання отримано. Починаю завантаження медіа...")
 	status.DisableNotification = true
-	if message.Chat.Type == "group" || message.Chat.Type == "supergroup" {
+	if isGroupChat(message.Chat) {
 		status.ReplyToMessageID = message.MessageID
 	}
 	statusMessage, err := bot.Send(status)
@@ -26,15 +26,15 @@ func handleDownloadableMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, ra
 	}
 
 	switch mediaType {
-	case "twitter":
+	case visual.LinkTwitter:
 		handleTwitterMedia(bot, message, statusMessage.MessageID, rawURL)
-	case "instagram":
+	case visual.LinkInstagram:
 		handleInstagramMedia(bot, message, statusMessage.MessageID, rawURL)
-	case "reddit":
+	case visual.LinkReddit:
 		handleRedditMedia(bot, message, statusMessage.MessageID, rawURL)
-	case "youtube-video":
+	case visual.LinkYouTubeShorts:
 		handleYouTubeVideo(bot, message, statusMessage.MessageID, rawURL)
-	case "tiktok":
+	case visual.LinkTikTok:
 		handleTikTokMedia(bot, message, statusMessage.MessageID, rawURL)
 	default:
 		log.Printf("unsupported media type: type=%q chat_id=%d message_id=%d", mediaType, message.Chat.ID, message.MessageID)
@@ -60,9 +60,9 @@ func handleTwitterMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusI
 		captionHTML := helpers.MediaCaption(text)
 		var err error
 		switch item.Type {
-		case "image":
+		case helpers.MediaImage:
 			err = deliverPhotoURL(bot, message, statusID, item.URL, captionHTML)
-		case "video", "animated_gif":
+		case helpers.MediaVideo, helpers.MediaAnimatedGIF:
 			err = deliverVideoURL(bot, message, statusID, item.URL, captionHTML)
 		default:
 			err = fmt.Errorf("unsupported Twitter media type %q", item.Type)
@@ -93,9 +93,9 @@ func handleTwitterMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusI
 	}
 	for _, item := range media {
 		switch item.Type {
-		case "image":
+		case helpers.MediaImage:
 			pendingPhotos = append(pendingPhotos, item.URL)
-		case "video", "animated_gif":
+		case helpers.MediaVideo, helpers.MediaAnimatedGIF:
 			if !flushPhotos() {
 				return
 			}
@@ -144,7 +144,7 @@ func handleRedditMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID
 	}
 	if len(media) == 1 {
 		captionHTML := helpers.MediaCaption(text)
-		if media[0].Type == "image" {
+		if media[0].Type == helpers.MediaImage {
 			err = deliverPhotoURL(bot, message, statusID, media[0].URL, captionHTML)
 		} else {
 			filePath, cleanup, downloadErr := visual.RedditVideo(rawURL)
@@ -181,7 +181,7 @@ func handleRedditMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID
 		return true
 	}
 	for _, item := range media {
-		if item.Type == "image" {
+		if item.Type == helpers.MediaImage {
 			pendingPhotos = append(pendingPhotos, item.URL)
 			continue
 		}

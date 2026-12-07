@@ -1,5 +1,13 @@
 package audio
 
+// Platform names, as returned by each Platform's Name method.
+const (
+	SpotifyName      = "Spotify"
+	DeezerName       = "Deezer"
+	YouTubeMusicName = "YouTube Music"
+	AppleMusicName   = "Apple Music"
+)
+
 type Track struct {
 	Title          string
 	Artist         string

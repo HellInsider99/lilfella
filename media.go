@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 
@@ -47,6 +48,16 @@ func failMediaStatus(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID i
 	editStatus(bot, message.Chat.ID, statusID, "❌ Не вдалося завантажити або надіслати медіа 😕")
 }
 
+// failMediaSendStatus replaces the status message with the error text for a
+// failed send: a specific one if a GIF was too large, the general one otherwise.
+func failMediaSendStatus(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, err error) {
+	if errors.Is(err, errGIFTooLarge) {
+		editStatus(bot, message.Chat.ID, statusID, "❌ GIF завеликий: Telegram приймає GIF до 20 МБ 😕")
+		return
+	}
+	failMediaStatus(bot, message, statusID)
+}
+
 // handleTwitterMedia sends the photos and videos of an X/Twitter post.
 func handleTwitterMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, rawURL string) {
 	media, text, err := visual.TwitterMedia(rawURL)
@@ -62,14 +73,16 @@ func handleTwitterMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusI
 		switch item.Type {
 		case helpers.MediaImage:
 			err = deliverPhotoURL(bot, message, statusID, item.URL, captionHTML)
-		case helpers.MediaVideo, helpers.MediaAnimatedGIF:
+		case helpers.MediaVideo:
 			err = deliverVideoURL(bot, message, statusID, item.URL, captionHTML)
+		case helpers.MediaGIF:
+			err = deliverAnimationURL(bot, message, statusID, item.URL, captionHTML)
 		default:
 			err = fmt.Errorf("unsupported Twitter media type %q", item.Type)
 		}
 		if err != nil {
 			log.Printf("Twitter media send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
-			failMediaStatus(bot, message, statusID)
+			failMediaSendStatus(bot, message, statusID, err)
 			return
 		}
 		log.Printf("Twitter media sent: count=1 has_caption=%t chat_id=%d message_id=%d", text != "", message.Chat.ID, message.MessageID)
@@ -95,13 +108,17 @@ func handleTwitterMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusI
 		switch item.Type {
 		case helpers.MediaImage:
 			pendingPhotos = append(pendingPhotos, item.URL)
-		case helpers.MediaVideo, helpers.MediaAnimatedGIF:
+		case helpers.MediaVideo, helpers.MediaGIF:
 			if !flushPhotos() {
 				return
 			}
-			if err := sendVideoURL(bot, message, item.URL, caption.Take()); err != nil {
+			send := sendVideoURL
+			if item.Type == helpers.MediaGIF {
+				send = sendAnimationURL
+			}
+			if err := send(bot, message, item.URL, caption.Take()); err != nil {
 				log.Printf("Twitter video send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
-				failMediaStatus(bot, message, statusID)
+				failMediaSendStatus(bot, message, statusID, err)
 				return
 			}
 		default:
@@ -144,9 +161,12 @@ func handleRedditMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID
 	}
 	if len(media) == 1 {
 		captionHTML := helpers.MediaCaption(text)
-		if media[0].Type == helpers.MediaImage {
+		switch media[0].Type {
+		case helpers.MediaImage:
 			err = deliverPhotoURL(bot, message, statusID, media[0].URL, captionHTML)
-		} else {
+		case helpers.MediaGIF:
+			err = deliverAnimationURL(bot, message, statusID, media[0].URL, captionHTML)
+		default:
 			filePath, cleanup, downloadErr := visual.RedditVideo(rawURL)
 			if downloadErr != nil {
 				log.Printf("Reddit video download failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, downloadErr)
@@ -158,7 +178,7 @@ func handleRedditMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID
 		}
 		if err != nil {
 			log.Printf("Reddit media send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
-			failMediaStatus(bot, message, statusID)
+			failMediaSendStatus(bot, message, statusID, err)
 			return
 		}
 		log.Printf("Reddit media sent: count=1 has_caption=%t chat_id=%d message_id=%d", text != "", message.Chat.ID, message.MessageID)
@@ -187,6 +207,14 @@ func handleRedditMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID
 		}
 		if !flushPhotos() {
 			return
+		}
+		if item.Type == helpers.MediaGIF {
+			if err := sendAnimationURL(bot, message, item.URL, caption.Take()); err != nil {
+				log.Printf("Reddit GIF send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
+				failMediaSendStatus(bot, message, statusID, err)
+				return
+			}
+			continue
 		}
 
 		filePath, cleanup, err := visual.RedditVideo(rawURL)

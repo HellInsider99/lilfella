@@ -1,6 +1,8 @@
 package tests
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -34,5 +36,24 @@ func TestFindFileWithExtension(t *testing.T) {
 func TestFindFileWithExtensionReturnsErrorWhenMissing(t *testing.T) {
 	if _, err := helpers.FindFileWithExtension(t.TempDir(), ".mp4"); err == nil {
 		t.Fatal("FindFileWithExtension() error = nil, want missing-file error")
+	}
+}
+
+func TestRemoteFileSize(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/animation.gif":
+			w.Header().Set("Content-Length", "25000000")
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer server.Close()
+
+	if size, ok := helpers.RemoteFileSize(server.URL + "/animation.gif"); !ok || size != 25_000_000 {
+		t.Errorf("RemoteFileSize(existing file) = %d, %t; want 25000000, true", size, ok)
+	}
+	if _, ok := helpers.RemoteFileSize(server.URL + "/missing.gif"); ok {
+		t.Error("RemoteFileSize(missing file) ok = true, want false")
 	}
 }

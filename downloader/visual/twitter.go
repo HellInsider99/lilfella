@@ -35,9 +35,7 @@ func parseTwitterMediaURLs(raw json.RawMessage) []TwitterMediaItem {
 		media := make([]TwitterMediaItem, 0, len(mediaObjects))
 		for _, item := range mediaObjects {
 			if item.URL != "" {
-				if item.Type == "" {
-					item.Type = inferTwitterMediaType(item.URL)
-				}
+				item.Type = twitterMediaType(item.Type, item.URL)
 				media = append(media, item)
 			}
 		}
@@ -107,9 +105,7 @@ func ParseTwitterMedia(payload TwitterResponse) []TwitterMediaItem {
 		media := make([]TwitterMediaItem, 0, len(payload.MediaExtended))
 		for _, item := range payload.MediaExtended {
 			if item.URL != "" {
-				if item.Type == "" {
-					item.Type = inferTwitterMediaType(item.URL)
-				}
+				item.Type = twitterMediaType(item.Type, item.URL)
 				media = append(media, item)
 			}
 		}
@@ -125,10 +121,28 @@ func ParseTwitterMedia(payload TwitterResponse) []TwitterMediaItem {
 	return media
 }
 
+// twitterMediaType returns the media type for a proxy item: the "type" the
+// proxy gave, in this package's terms, or one inferred from the URL if it gave
+// none. The proxy marks GIFs "gif"; Twitter's own name for them is "animated_gif".
+func twitterMediaType(proxyType, rawURL string) string {
+	switch proxyType {
+	case "":
+		return inferTwitterMediaType(rawURL)
+	case "gif", "animated_gif":
+		return helpers.MediaGIF
+	default:
+		return proxyType
+	}
+}
+
 func inferTwitterMediaType(rawURL string) string {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
 		return ""
+	}
+	// Twitter stores GIFs as .mp4 files under /tweet_video/; real videos are elsewhere.
+	if strings.EqualFold(parsed.Hostname(), "video.twimg.com") && strings.HasPrefix(parsed.Path, "/tweet_video/") {
+		return helpers.MediaGIF
 	}
 	if strings.EqualFold(filepath.Ext(parsed.Path), ".mp4") || strings.EqualFold(parsed.Hostname(), "video.twimg.com") {
 		return helpers.MediaVideo

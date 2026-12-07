@@ -65,3 +65,28 @@ func TestCleanTweetText(t *testing.T) {
 		}
 	}
 }
+
+func TestParseTwitterMediaMarksGIFs(t *testing.T) {
+	payload := visual.TwitterResponse{
+		MediaExtended: []visual.TwitterMediaItem{
+			{URL: "https://video.twimg.com/tweet_video/one.mp4", Type: "gif"},
+			{URL: "https://video.twimg.com/tweet_video/two.mp4", Type: "animated_gif"},
+		},
+	}
+
+	got := visual.ParseTwitterMedia(payload)
+	if len(got) != 2 || got[0].Type != "gif" || got[1].Type != "gif" {
+		t.Fatalf("ParseTwitterMedia() = %#v, want two gif items", got)
+	}
+}
+
+func TestParseTwitterMediaInfersLegacyGIFURL(t *testing.T) {
+	payload := visual.TwitterResponse{
+		MediaURLs: json.RawMessage(`["https://video.twimg.com/tweet_video/abc.mp4"]`),
+	}
+
+	got := visual.ParseTwitterMedia(payload)
+	if len(got) != 1 || got[0].Type != "gif" {
+		t.Fatalf("ParseTwitterMedia() = %#v, want one gif item", got)
+	}
+}

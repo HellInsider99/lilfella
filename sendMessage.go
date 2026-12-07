@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log"
 
@@ -43,6 +44,17 @@ func deliverVideoURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID i
 	return deliverToStatus(bot, message.Chat.ID, statusID, video, func() error {
 		return sendVideoURL(bot, message, videoURL, captionHTML)
 	})
+}
+
+// deliverAnimationURL sends one GIF, by URL, and then deletes the status
+// message. Unlike photos and videos, it can't replace the status message:
+// the Telegram library this bot uses can't edit a message into an animation.
+func deliverAnimationURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, animationURL, captionHTML string) error {
+	if err := sendAnimationURL(bot, message, animationURL, captionHTML); err != nil {
+		return err
+	}
+	deleteMessage(bot, message.Chat.ID, statusID)
+	return nil
 }
 
 // deliverLocalVideo shows a downloaded video in place of the status message.
@@ -114,6 +126,34 @@ func sendVideoURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, videoURL, cap
 	video.DisableNotification = true
 	video.SupportsStreaming = true
 	_, err := bot.Send(video)
+	return err
+}
+
+// telegramAnimationURLLimit is the largest GIF, in bytes, that Telegram accepts
+// when it downloads the file from a URL itself.
+const telegramAnimationURLLimit = 20_000_000
+
+// errGIFTooLarge means a GIF is over telegramAnimationURLLimit.
+var errGIFTooLarge = errors.New("GIF is too large for Telegram")
+
+// sendAnimationURL sends a GIF by URL as a reply. Telegram plays it on a loop
+// without sound. GIFs can't go into albums, so each one is its own message.
+// It returns errGIFTooLarge if the GIF is known to be over the size limit.
+// captionHTML, if not empty, is sent with HTML parse mode.
+func sendAnimationURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, animationURL, captionHTML string) error {
+	// Telegram's own error for an oversized URL doesn't say the file was too big,
+	// so the size is checked first. If the server doesn't report it, try anyway.
+	if size, ok := helpers.RemoteFileSize(animationURL); ok && size > telegramAnimationURLLimit {
+		return fmt.Errorf("%w: %.1f MB (limit: 20 MB)", errGIFTooLarge, float64(size)/1_000_000)
+	}
+	animation := tgbotapi.NewAnimation(message.Chat.ID, tgbotapi.FileURL(animationURL))
+	if captionHTML != "" {
+		animation.Caption = captionHTML
+		animation.ParseMode = tgbotapi.ModeHTML
+	}
+	animation.ReplyToMessageID = message.MessageID
+	animation.DisableNotification = true
+	_, err := bot.Send(animation)
 	return err
 }
 

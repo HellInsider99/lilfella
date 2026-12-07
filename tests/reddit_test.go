@@ -113,3 +113,35 @@ func TestParseRedditMediaText(t *testing.T) {
 		})
 	}
 }
+
+func TestRedditGIFFromUnsupportedMediaURL(t *testing.T) {
+	output := []byte("ERROR: Unsupported URL: https://www.reddit.com/media?url=https%3A%2F%2Fi.redd.it%2Fanimation.gif\n")
+	item, ok := visual.RedditImageFromUnsupportedURL(output)
+	if !ok {
+		t.Fatal("RedditImageFromUnsupportedURL() found no media")
+	}
+	if item.Type != "gif" || item.URL != "https://i.redd.it/animation.gif" {
+		t.Errorf("RedditImageFromUnsupportedURL() = %#v, want gif item", item)
+	}
+}
+
+func TestParseRedditMediaGIF(t *testing.T) {
+	tests := []struct {
+		name   string
+		output string
+	}{
+		{name: "gif extension", output: `{"url":"https://i.redd.it/animation.gif","ext":"gif"}`},
+		{name: "gif path only", output: `{"url":"https://i.redd.it/animation.gif"}`},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			items, _, err := visual.ParseRedditYTDlpMedia([]byte(test.output))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(items) != 1 || items[0].Type != "gif" {
+				t.Fatalf("ParseRedditYTDlpMedia() = %#v, want one gif item", items)
+			}
+		})
+	}
+}

@@ -11,7 +11,9 @@ import (
 const (
 	MediaImage       = "image"
 	MediaVideo       = "video"
-	MediaAnimatedGIF = "animated_gif" // X/Twitter GIF, sent to Telegram as a video
+	// MediaGIF is an animated GIF. Telegram plays it on a loop without sound, and
+	// it cannot go into an album. On X/Twitter it is actually an .mp4 file.
+	MediaGIF = "gif"
 )
 
 // MediaFile is a downloaded media file.

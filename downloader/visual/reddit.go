@@ -98,7 +98,9 @@ func RedditImageFromUnsupportedURL(output []byte) (RedditMediaItem, bool) {
 
 	ext := strings.ToLower(filepath.Ext(parsedMediaURL.Path))
 	switch ext {
-	case ".jpg", ".jpeg", ".png", ".gif", ".webp":
+	case ".gif":
+		return RedditMediaItem{URL: mediaURL, Type: helpers.MediaGIF}, true
+	case ".jpg", ".jpeg", ".png", ".webp":
 		return RedditMediaItem{URL: mediaURL, Type: helpers.MediaImage}, true
 	default:
 		return RedditMediaItem{}, false
@@ -212,7 +214,10 @@ func isHTTPURL(rawURL string) bool {
 
 func inferRedditMediaType(entry redditYTDlpEntry) string {
 	ext := strings.ToLower(strings.TrimPrefix(entry.Ext, "."))
-	if ext == "jpg" || ext == "jpeg" || ext == "png" || ext == "gif" || ext == "webp" {
+	if ext == "gif" {
+		return helpers.MediaGIF
+	}
+	if ext == "jpg" || ext == "jpeg" || ext == "png" || ext == "webp" {
 		return helpers.MediaImage
 	}
 	if entry.Vcodec != "" && !strings.EqualFold(entry.Vcodec, "none") {
@@ -223,7 +228,10 @@ func inferRedditMediaType(entry redditYTDlpEntry) string {
 		if err == nil {
 			host := strings.ToLower(parsed.Hostname())
 			pathExt := strings.ToLower(strings.TrimPrefix(filepath.Ext(parsed.Path), "."))
-			if host == "i.redd.it" || pathExt == "jpg" || pathExt == "jpeg" || pathExt == "png" || pathExt == "gif" || pathExt == "webp" {
+			if pathExt == "gif" {
+				return helpers.MediaGIF
+			}
+			if host == "i.redd.it" || pathExt == "jpg" || pathExt == "jpeg" || pathExt == "png" || pathExt == "webp" {
 				return helpers.MediaImage
 			}
 			if pathExt == "mp4" || pathExt == "webm" || pathExt == "m3u8" {

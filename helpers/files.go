@@ -2,6 +2,7 @@ package helpers
 
 import (
 	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
 )
@@ -27,4 +28,18 @@ func FindFileWithExtension(root, extension string) (string, error) {
 		return "", fmt.Errorf("downloaded video file not found")
 	}
 	return found, nil
+}
+
+// RemoteFileSize asks the server for the size of the file at fileURL, in bytes,
+// without downloading it. It returns false if the server doesn't say.
+func RemoteFileSize(fileURL string) (int64, bool) {
+	response, err := HTTPClient.Head(fileURL)
+	if err != nil {
+		return 0, false
+	}
+	response.Body.Close()
+	if response.StatusCode != http.StatusOK || response.ContentLength <= 0 {
+		return 0, false
+	}
+	return response.ContentLength, true
 }

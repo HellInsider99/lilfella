@@ -1,4 +1,4 @@
-package main
+package audio
 
 import (
 	"fmt"
@@ -39,7 +39,7 @@ func CleanArtistName(artist string) string {
 	return strings.ToLower(strings.Join(strings.Fields(cleaned), " "))
 }
 
-func sanitizeSearchArtist(artist string) string {
+func SanitizeSearchArtist(artist string) string {
 	cleaned := strings.ToLower(strings.TrimSpace(artist))
 	switch cleaned {
 	case "release", "topic", "release - topic", "various artists":
@@ -49,7 +49,7 @@ func sanitizeSearchArtist(artist string) string {
 	}
 }
 
-func splitCollaboratingArtists(artist string) []string {
+func SplitCollaboratingArtists(artist string) []string {
 	normalized := artistDelimiterPattern.ReplaceAllString(artist, ", ")
 	parts := strings.Split(normalized, ",")
 	artists := make([]string, 0, len(parts))
@@ -61,7 +61,7 @@ func splitCollaboratingArtists(artist string) []string {
 	return artists
 }
 
-func cleanCollaboratingArtists(artist string) []string {
+func CleanCollaboratingArtists(artist string) []string {
 	normalized := artistDelimiterPattern.ReplaceAllString(artist, ", ")
 	parts := strings.Split(normalized, ",")
 	artists := make([]string, 0, len(parts))
@@ -113,7 +113,7 @@ func CalculateSimilarity(a, b string) float64 {
 }
 
 func FindBestMatch(originalDurationMs int, originalCleanTitle, originalCleanArtist string, results []TrackResult) *TrackResult {
-	originalArtists := cleanCollaboratingArtists(originalCleanArtist)
+	originalArtists := CleanCollaboratingArtists(originalCleanArtist)
 	isRemix := strings.Contains(strings.ToLower(originalCleanTitle), "remix")
 	titleThreshold := 85.0
 	if isRemix {
@@ -127,7 +127,7 @@ func FindBestMatch(originalDurationMs int, originalCleanTitle, originalCleanArti
 		artistSim := 0.0
 		matchedOriginalArtist := ""
 		matchedResultArtist := ""
-		resultArtists := cleanCollaboratingArtists(results[index].Artist)
+		resultArtists := CleanCollaboratingArtists(results[index].Artist)
 		for _, originalArtist := range originalArtists {
 			for _, resultArtist := range resultArtists {
 				candidateArtistSim := CalculateSimilarity(originalArtist, resultArtist)

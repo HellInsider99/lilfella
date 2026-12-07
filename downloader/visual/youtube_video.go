@@ -1,4 +1,4 @@
-package downloader
+package visual
 
 import (
 	"fmt"
@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"deezer-bot/helpers"
 )
 
 // YouTubeVideo downloads a YouTube video (Shorts) with yt-dlp and returns its
@@ -14,7 +16,7 @@ import (
 func YouTubeVideo(rawURL string) (string, string, func(), error) {
 	startedAt := time.Now()
 	log.Printf("downloader: YouTube video download started")
-	cookiesArgs, cleanupCookies, err := ytDlpCookiesArgs()
+	cookiesArgs, cleanupCookies, err := helpers.YtDlpCookiesArgs()
 	if err != nil {
 		return "", "", func() {}, fmt.Errorf("configure yt-dlp cookies: %w", err)
 	}
@@ -27,7 +29,7 @@ func YouTubeVideo(rawURL string) (string, string, func(), error) {
 	cleanup := func() { _ = os.RemoveAll(tempDir) }
 	outputPattern := filepath.Join(tempDir, "%(id)s.%(ext)s")
 
-	args := append([]string{"-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "-o", outputPattern, "--write-info-json"}, ffmpegLocationArgs()...)
+	args := append([]string{"-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "-o", outputPattern, "--write-info-json"}, helpers.FFmpegLocationArgs()...)
 	args = append(args, cookiesArgs...)
 	args = append(args, rawURL)
 	command := exec.Command("yt-dlp", args...)
@@ -38,14 +40,14 @@ func YouTubeVideo(rawURL string) (string, string, func(), error) {
 	}
 
 	// A Short's title is its visible text; the description is usually tags and links.
-	title := readMetadataText(tempDir, "title")
-	videoPath, err := findFileWithExtension(tempDir, ".mp4")
+	title := helpers.ReadMetadataText(tempDir, "title")
+	videoPath, err := helpers.FindFileWithExtension(tempDir, ".mp4")
 	if err != nil {
 		cleanup()
 		log.Printf("downloader: YouTube video file lookup failed after %s: %v", time.Since(startedAt).Round(time.Millisecond), err)
 		return "", "", func() {}, err
 	}
-	videoPath, compressionCleanup, err := fitVideoToTelegramLimit(videoPath)
+	videoPath, compressionCleanup, err := helpers.FitVideoToTelegramLimit(videoPath)
 	if err != nil {
 		cleanup()
 		log.Printf("downloader: YouTube video file validation failed after %s: %v", time.Since(startedAt).Round(time.Millisecond), err)

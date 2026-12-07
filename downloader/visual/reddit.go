@@ -1,4 +1,4 @@
-package downloader
+package visual
 
 import (
 	"encoding/json"
@@ -9,6 +9,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"deezer-bot/helpers"
 )
 
 type RedditMediaItem struct {
@@ -18,7 +20,7 @@ type RedditMediaItem struct {
 
 var redditUnsupportedURLPattern = regexp.MustCompile(`(?i)Unsupported URL\s*:\s*(\S+)`)
 
-func validateRedditURL(rawURL string) error {
+func ValidateRedditURL(rawURL string) error {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
 		return fmt.Errorf("parse Reddit URL: %w", err)
@@ -49,10 +51,10 @@ func validateRedditURL(rawURL string) error {
 // RedditMedia returns a Reddit post's media and its text: the title, followed
 // by the body if the post has one ("" if unavailable).
 func RedditMedia(rawURL string) ([]RedditMediaItem, string, error) {
-	if err := validateRedditURL(rawURL); err != nil {
+	if err := ValidateRedditURL(rawURL); err != nil {
 		return nil, "", err
 	}
-	cookiesArgs, cleanupCookies, err := ytDlpCookiesArgs()
+	cookiesArgs, cleanupCookies, err := helpers.YtDlpCookiesArgs()
 	if err != nil {
 		return nil, "", fmt.Errorf("configure yt-dlp cookies: %w", err)
 	}
@@ -62,16 +64,16 @@ func RedditMedia(rawURL string) ([]RedditMediaItem, string, error) {
 	args = append(args, rawURL)
 	output, err := exec.Command("yt-dlp", args...).CombinedOutput()
 	if err != nil {
-		if media, ok := redditImageFromUnsupportedURL(output); ok {
+		if media, ok := RedditImageFromUnsupportedURL(output); ok {
 			return []RedditMediaItem{media}, "", nil
 		}
 		return nil, "", fmt.Errorf("inspect Reddit media with yt-dlp: %w: %s", err, output)
 	}
 
-	return parseRedditYTDlpMedia(output)
+	return ParseRedditYTDlpMedia(output)
 }
 
-func redditImageFromUnsupportedURL(output []byte) (RedditMediaItem, bool) {
+func RedditImageFromUnsupportedURL(output []byte) (RedditMediaItem, bool) {
 	match := redditUnsupportedURLPattern.FindSubmatch(output)
 	if len(match) < 2 {
 		return RedditMediaItem{}, false
@@ -117,7 +119,7 @@ type redditYTDlpEntry struct {
 	Description       string             `json:"description"`
 }
 
-func parseRedditYTDlpMedia(output []byte) ([]RedditMediaItem, string, error) {
+func ParseRedditYTDlpMedia(output []byte) ([]RedditMediaItem, string, error) {
 	var data redditYTDlpEntry
 	if err := json.Unmarshal(output, &data); err != nil {
 		return nil, "", fmt.Errorf("decode yt-dlp Reddit metadata: %w", err)
@@ -234,11 +236,11 @@ func inferRedditMediaType(entry redditYTDlpEntry) string {
 }
 
 func RedditVideo(rawURL string) (string, func(), error) {
-	if err := validateRedditURL(rawURL); err != nil {
+	if err := ValidateRedditURL(rawURL); err != nil {
 		return "", func() {}, err
 	}
 
-	cookiesArgs, cleanupCookies, err := ytDlpCookiesArgs()
+	cookiesArgs, cleanupCookies, err := helpers.YtDlpCookiesArgs()
 	if err != nil {
 		return "", func() {}, fmt.Errorf("configure yt-dlp cookies: %w", err)
 	}
@@ -250,7 +252,7 @@ func RedditVideo(rawURL string) (string, func(), error) {
 	cleanup := func() { _ = os.RemoveAll(tempDir) }
 	outputPattern := filepath.Join(tempDir, "%(id)s.%(ext)s")
 
-	args := append([]string{"-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "-o", outputPattern}, ffmpegLocationArgs()...)
+	args := append([]string{"-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "-o", outputPattern}, helpers.FFmpegLocationArgs()...)
 	args = append(args, "--merge-output-format", "mp4")
 	args = append(args, cookiesArgs...)
 	args = append(args, rawURL)
@@ -260,12 +262,12 @@ func RedditVideo(rawURL string) (string, func(), error) {
 		return "", func() {}, fmt.Errorf("run yt-dlp for Reddit video: %w: %s", err, output)
 	}
 
-	videoPath, err := findFileWithExtension(tempDir, ".mp4")
+	videoPath, err := helpers.FindFileWithExtension(tempDir, ".mp4")
 	if err != nil {
 		cleanup()
 		return "", func() {}, err
 	}
-	videoPath, compressionCleanup, err := fitVideoToTelegramLimit(videoPath)
+	videoPath, compressionCleanup, err := helpers.FitVideoToTelegramLimit(videoPath)
 	if err != nil {
 		cleanup()
 		return "", func() {}, err

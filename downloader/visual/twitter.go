@@ -1,4 +1,4 @@
-package downloader
+package visual
 
 import (
 	"encoding/json"
@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-type twitterResponse struct {
+type TwitterResponse struct {
 	Text          string             `json:"text"`
 	MediaURL      string             `json:"media_url"`
 	MediaURLs     json.RawMessage    `json:"mediaURLs"`
@@ -81,26 +81,26 @@ func TwitterMedia(rawURL string) ([]TwitterMediaItem, string, error) {
 		return nil, "", fmt.Errorf("Twitter proxy returned %s", response.Status)
 	}
 
-	var payload twitterResponse
+	var payload TwitterResponse
 	if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
 		return nil, "", fmt.Errorf("decode Twitter proxy response: %w", err)
 	}
-	media := parseTwitterMedia(payload)
+	media := ParseTwitterMedia(payload)
 	if len(media) == 0 {
 		return nil, "", fmt.Errorf("Twitter media URL not found")
 	}
-	return media, cleanTweetText(payload.Text), nil
+	return media, CleanTweetText(payload.Text), nil
 }
 
 var trailingTCoLinkPattern = regexp.MustCompile(`(?:\s*https://t\.co/[A-Za-z0-9]+)+\s*$`)
 
-// cleanTweetText removes the t.co links at the end of a tweet's text. Twitter
+// CleanTweetText removes the t.co links at the end of a tweet's text. Twitter
 // appends them for attached media, which the bot sends anyway.
-func cleanTweetText(text string) string {
+func CleanTweetText(text string) string {
 	return strings.TrimSpace(trailingTCoLinkPattern.ReplaceAllString(text, ""))
 }
 
-func parseTwitterMedia(payload twitterResponse) []TwitterMediaItem {
+func ParseTwitterMedia(payload TwitterResponse) []TwitterMediaItem {
 	if len(payload.MediaExtended) > 0 {
 		media := make([]TwitterMediaItem, 0, len(payload.MediaExtended))
 		for _, item := range payload.MediaExtended {

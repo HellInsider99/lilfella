@@ -1,4 +1,4 @@
-package main
+package audio
 
 import (
 	"encoding/json"
@@ -87,14 +87,14 @@ func (platform *DeezerPlatform) SearchTrack(track Track) (string, error) {
 	title := strings.TrimSpace(track.Title)
 	searchTerm := strings.TrimSpace(artist + " " + title)
 	if artist == "" {
-		searchTerm = deezerTitleSearchTerm(title)
+		searchTerm = DeezerTitleSearchTerm(title)
 	}
 	results, err := platform.searchResults(searchTerm)
 	if err != nil {
 		return "", err
 	}
 	if len(results) == 0 && artist != "" {
-		results, err = platform.searchResults(deezerTitleSearchTerm(title))
+		results, err = platform.searchResults(DeezerTitleSearchTerm(title))
 		if err != nil {
 			return "", err
 		}
@@ -106,7 +106,7 @@ func (platform *DeezerPlatform) SearchTrack(track Track) (string, error) {
 	return match.URL, nil
 }
 
-func deezerTitleSearchTerm(title string) string {
+func DeezerTitleSearchTerm(title string) string {
 	return `track:"` + strings.ReplaceAll(title, `"`, `\"`) + `"`
 }
 

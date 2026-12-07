@@ -1,4 +1,4 @@
-package downloader
+package helpers
 
 import (
 	"encoding/json"
@@ -7,12 +7,12 @@ import (
 	"strings"
 )
 
-// readMetadataText returns post text from the metadata JSON files that
+// ReadMetadataText returns post text from the metadata JSON files that
 // gallery-dl (--write-metadata, "<file>.json") and yt-dlp (--write-info-json,
 // ".info.json") save next to downloads. Files are read in name order, and
 // in each file the keys are tried in order; the first non-empty string value
 // wins. It returns "" if nothing is found.
-func readMetadataText(dir string, keys ...string) string {
+func ReadMetadataText(dir string, keys ...string) string {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return ""

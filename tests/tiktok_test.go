@@ -1,6 +1,10 @@
-package downloader
+package tests
 
-import "testing"
+import (
+	"testing"
+
+	"deezer-bot/downloader/visual"
+)
 
 func TestValidateTikTokURL(t *testing.T) {
 	tests := []struct {
@@ -23,16 +27,16 @@ func TestValidateTikTokURL(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			err := validateTikTokURL(test.url)
+			err := visual.ValidateTikTokURL(test.url)
 			if (err != nil) != test.wantErr {
-				t.Fatalf("validateTikTokURL(%q) error = %v, wantErr %t", test.url, err, test.wantErr)
+				t.Fatalf("ValidateTikTokURL(%q) error = %v, wantErr %t", test.url, err, test.wantErr)
 			}
 		})
 	}
 }
 
 func TestTikTokVideoRejectsInvalidURL(t *testing.T) {
-	path, _, cleanup, err := TikTokVideo("https://example.com/video")
+	path, _, cleanup, err := visual.TikTokVideo("https://example.com/video")
 	if err == nil {
 		cleanup()
 		t.Fatal("TikTokVideo() error = nil, want unsupported host error")
@@ -49,7 +53,7 @@ func TestIsTikTokPhotoURL(t *testing.T) {
 		"https://vm.tiktok.com/ZM123456/":                       false,
 	}
 	for rawURL, want := range tests {
-		if got := IsTikTokPhotoURL(rawURL); got != want {
+		if got := visual.IsTikTokPhotoURL(rawURL); got != want {
 			t.Errorf("IsTikTokPhotoURL(%q) = %t, want %t", rawURL, got, want)
 		}
 	}

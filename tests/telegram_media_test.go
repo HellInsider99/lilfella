@@ -1,0 +1,81 @@
+package tests
+
+import (
+	"fmt"
+	"strings"
+	"testing"
+
+	"deezer-bot/helpers"
+)
+
+func TestChunkSlice(t *testing.T) {
+	media := make([]helpers.MediaFile, 23)
+	for i := range media {
+		media[i] = helpers.MediaFile{Path: fmt.Sprintf("%03d.jpg", i+1), Type: "image"}
+	}
+
+	groups := helpers.ChunkSlice(media, helpers.MediaGroupLimit)
+	wantSizes := []int{10, 10, 3}
+	if len(groups) != len(wantSizes) {
+		t.Fatalf("got %d groups, want %d", len(groups), len(wantSizes))
+	}
+	next := 0
+	for i, group := range groups {
+		if len(group) != wantSizes[i] {
+			t.Errorf("group %d has %d items, want %d", i, len(group), wantSizes[i])
+		}
+		for _, item := range group {
+			if item != media[next] {
+				t.Fatalf("item order broken at %d: got %q, want %q", next, item.Path, media[next].Path)
+			}
+			next++
+		}
+	}
+
+	if got := helpers.ChunkSlice[helpers.MediaFile](nil, helpers.MediaGroupLimit); len(got) != 0 {
+		t.Errorf("ChunkSlice(nil) = %v, want no groups", got)
+	}
+}
+
+func TestMediaCaption(t *testing.T) {
+	if got := helpers.MediaCaption("  \n "); got != "" {
+		t.Errorf("MediaCaption(blank) = %q, want empty", got)
+	}
+
+	got := helpers.MediaCaption("Tom & <Jerry> 🐭")
+	want := "<blockquote expandable>Tom &amp; &lt;Jerry&gt; 🐭</blockquote>"
+	if got != want {
+		t.Errorf("MediaCaption() = %q, want %q", got, want)
+	}
+}
+
+func TestTruncateUTF16(t *testing.T) {
+	if got := helpers.TruncateUTF16("short", 10); got != "short" {
+		t.Errorf("TruncateUTF16(short) = %q, want unchanged", got)
+	}
+
+	// Each emoji is 2 UTF-16 units: 6 emojis = 12 units > 9.
+	got := helpers.TruncateUTF16("🐭🐭🐭🐭🐭🐭", 9)
+	if got != "🐭🐭🐭🐭…" {
+		t.Errorf("TruncateUTF16(emojis) = %q, want %q", got, "🐭🐭🐭🐭…")
+	}
+
+	long := strings.Repeat("a", 2000)
+	got = helpers.TruncateUTF16(long, helpers.CaptionLimit)
+	if n := len([]rune(got)); n != helpers.CaptionLimit {
+		t.Errorf("TruncateUTF16(long) has %d runes, want %d", n, helpers.CaptionLimit)
+	}
+	if !strings.HasSuffix(got, "…") {
+		t.Errorf("TruncateUTF16(long) = %q..., want trailing ellipsis", got[:10])
+	}
+}
+
+func TestCaptionOnce(t *testing.T) {
+	caption := helpers.NewCaptionOnce("<blockquote>hi</blockquote>")
+	if got := caption.Take(); got != "<blockquote>hi</blockquote>" {
+		t.Errorf("first Take() = %q, want the caption", got)
+	}
+	if got := caption.Take(); got != "" {
+		t.Errorf("second Take() = %q, want empty", got)
+	}
+}

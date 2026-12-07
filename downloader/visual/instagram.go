@@ -1,4 +1,4 @@
-package downloader
+package visual
 
 import (
 	"fmt"
@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"deezer-bot/helpers"
 )
 
 var instagramPostPathPattern = regexp.MustCompile(`^/(?:reels?|p)/([A-Za-z0-9_-]+)/?$`)
@@ -15,7 +17,7 @@ var instagramPostPathPattern = regexp.MustCompile(`^/(?:reels?|p)/([A-Za-z0-9_-]
 // InstagramPost is the downloaded media of a post in post order, plus the
 // post's caption (empty if it has none or it could not be read).
 type InstagramPost struct {
-	Items       []MediaFile
+	Items       []helpers.MediaFile
 	Description string
 }
 
@@ -23,7 +25,7 @@ type InstagramPost struct {
 // carousel using gallery-dl, along with the post caption. If gallery-dl fails,
 // it falls back to yt-dlp, which can only fetch videos.
 func InstagramMedia(rawURL string) (InstagramPost, func(), error) {
-	if instagramShortcode(rawURL) == "" {
+	if InstagramShortcode(rawURL) == "" {
 		return InstagramPost{}, func() {}, fmt.Errorf("Instagram shortcode not found")
 	}
 
@@ -37,20 +39,20 @@ func InstagramMedia(rawURL string) (InstagramPost, func(), error) {
 		return InstagramPost{}, func() {}, fmt.Errorf("gallery-dl: %v; yt-dlp fallback: %w", galleryErr, ytErr)
 	}
 	return InstagramPost{
-		Items:       []MediaFile{{Path: videoPath, Type: "video"}},
+		Items:       []helpers.MediaFile{{Path: videoPath, Type: "video"}},
 		Description: description,
 	}, videoCleanup, nil
 }
 
 func instagramGalleryDLMedia(rawURL string) (InstagramPost, func(), error) {
-	cookiesArgs, cleanupCookies, err := instagramYtDlpCookiesArgs()
+	cookiesArgs, cleanupCookies, err := helpers.InstagramYtDlpCookiesArgs()
 	if err != nil {
 		return InstagramPost{}, func() {}, fmt.Errorf("configure gallery-dl cookies: %w", err)
 	}
 	defer cleanupCookies()
 
 	// --write-metadata saves a "<file>.json" next to each file; it holds the caption.
-	tempDir, cleanupDir, err := runGalleryDL(rawURL, cookiesArgs, "--write-metadata")
+	tempDir, cleanupDir, err := helpers.RunGalleryDL(rawURL, cookiesArgs, "--write-metadata")
 	if err != nil {
 		return InstagramPost{}, func() {}, fmt.Errorf("Instagram post: %w", err)
 	}
@@ -61,18 +63,18 @@ func instagramGalleryDLMedia(rawURL string) (InstagramPost, func(), error) {
 		}
 	}
 
-	items, err := collectMediaFiles(tempDir)
+	items, err := helpers.CollectMediaFiles(tempDir)
 	if err != nil {
 		cleanup()
 		return InstagramPost{}, func() {}, err
 	}
-	description := readMetadataText(tempDir, "description")
+	description := helpers.ReadMetadataText(tempDir, "description")
 
 	for i, item := range items {
 		if item.Type != "video" {
 			continue
 		}
-		fittedPath, compressionCleanup, err := fitVideoToTelegramLimit(item.Path)
+		fittedPath, compressionCleanup, err := helpers.FitVideoToTelegramLimit(item.Path)
 		if err != nil {
 			cleanup()
 			return InstagramPost{}, func() {}, err
@@ -91,11 +93,11 @@ func InstagramReel(rawURL string) (string, func(), error) {
 // instagramYtDlpVideo downloads an Instagram video with yt-dlp and returns its
 // path and the post caption.
 func instagramYtDlpVideo(rawURL string) (string, string, func(), error) {
-	if instagramShortcode(rawURL) == "" {
+	if InstagramShortcode(rawURL) == "" {
 		return "", "", func() {}, fmt.Errorf("Instagram reel shortcode not found")
 	}
 
-	cookiesArgs, cleanupCookies, err := instagramYtDlpCookiesArgs()
+	cookiesArgs, cleanupCookies, err := helpers.InstagramYtDlpCookiesArgs()
 	if err != nil {
 		return "", "", func() {}, fmt.Errorf("configure yt-dlp cookies: %w", err)
 	}
@@ -108,7 +110,7 @@ func instagramYtDlpVideo(rawURL string) (string, string, func(), error) {
 	cleanup := func() { _ = os.RemoveAll(tempDir) }
 	outputPattern := filepath.Join(tempDir, "%(id)s.%(ext)s")
 
-	args := append([]string{"-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]", "-o", outputPattern}, ffmpegLocationArgs()...)
+	args := append([]string{"-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]", "-o", outputPattern}, helpers.FFmpegLocationArgs()...)
 	args = append(args, "--merge-output-format", "mp4", "--write-info-json")
 	args = append(args, cookiesArgs...)
 	args = append(args, rawURL)
@@ -118,13 +120,13 @@ func instagramYtDlpVideo(rawURL string) (string, string, func(), error) {
 		return "", "", func() {}, fmt.Errorf("run yt-dlp for Instagram video: %w: %s", err, output)
 	}
 
-	description := readMetadataText(tempDir, "description")
-	videoPath, err := findFileWithExtension(tempDir, ".mp4")
+	description := helpers.ReadMetadataText(tempDir, "description")
+	videoPath, err := helpers.FindFileWithExtension(tempDir, ".mp4")
 	if err != nil {
 		cleanup()
 		return "", "", func() {}, err
 	}
-	videoPath, compressionCleanup, err := fitVideoToTelegramLimit(videoPath)
+	videoPath, compressionCleanup, err := helpers.FitVideoToTelegramLimit(videoPath)
 	if err != nil {
 		cleanup()
 		return "", "", func() {}, err
@@ -135,7 +137,7 @@ func instagramYtDlpVideo(rawURL string) (string, string, func(), error) {
 	}, nil
 }
 
-func instagramShortcode(rawURL string) string {
+func InstagramShortcode(rawURL string) string {
 	parsed, err := url.Parse(rawURL)
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.User != nil || parsed.Port() != "" {
 		return ""
@@ -152,25 +154,4 @@ func instagramShortcode(rawURL string) string {
 		return ""
 	}
 	return match[1]
-}
-
-func findFileWithExtension(root, extension string) (string, error) {
-	var found string
-	err := filepath.Walk(root, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-		if !info.IsDir() && filepath.Ext(path) == extension {
-			found = path
-			return filepath.SkipDir
-		}
-		return nil
-	})
-	if err != nil {
-		return "", fmt.Errorf("scan downloaded media: %w", err)
-	}
-	if found == "" {
-		return "", fmt.Errorf("downloaded video file not found")
-	}
-	return found, nil
 }

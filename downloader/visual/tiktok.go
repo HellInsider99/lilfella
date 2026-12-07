@@ -1,4 +1,4 @@
-package downloader
+package visual
 
 import (
 	"fmt"
@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"deezer-bot/helpers"
 )
 
 var (
@@ -19,11 +21,11 @@ var (
 // TikTokVideo downloads a TikTok video with yt-dlp and returns its path and
 // the post caption ("" if it has none).
 func TikTokVideo(rawURL string) (string, string, func(), error) {
-	if err := validateTikTokURL(rawURL); err != nil {
+	if err := ValidateTikTokURL(rawURL); err != nil {
 		return "", "", func() {}, err
 	}
 
-	cookiesArgs, cleanupCookies, err := ytDlpCookiesArgs()
+	cookiesArgs, cleanupCookies, err := helpers.YtDlpCookiesArgs()
 	if err != nil {
 		return "", "", func() {}, fmt.Errorf("configure yt-dlp cookies: %w", err)
 	}
@@ -36,7 +38,7 @@ func TikTokVideo(rawURL string) (string, string, func(), error) {
 	cleanup := func() { _ = os.RemoveAll(tempDir) }
 	outputPattern := filepath.Join(tempDir, "%(id)s.%(ext)s")
 
-	args := append([]string{"-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]", "-o", outputPattern, "--write-info-json"}, ffmpegLocationArgs()...)
+	args := append([]string{"-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]", "-o", outputPattern, "--write-info-json"}, helpers.FFmpegLocationArgs()...)
 	args = append(args, cookiesArgs...)
 	args = append(args, rawURL)
 	command := exec.Command("yt-dlp", args...)
@@ -45,13 +47,13 @@ func TikTokVideo(rawURL string) (string, string, func(), error) {
 		return "", "", func() {}, fmt.Errorf("run yt-dlp for TikTok video: %w: %s", err, output)
 	}
 
-	description := readMetadataText(tempDir, "description")
-	videoPath, err := findFileWithExtension(tempDir, ".mp4")
+	description := helpers.ReadMetadataText(tempDir, "description")
+	videoPath, err := helpers.FindFileWithExtension(tempDir, ".mp4")
 	if err != nil {
 		cleanup()
 		return "", "", func() {}, err
 	}
-	videoPath, compressionCleanup, err := fitVideoToTelegramLimit(videoPath)
+	videoPath, compressionCleanup, err := helpers.FitVideoToTelegramLimit(videoPath)
 	if err != nil {
 		cleanup()
 		return "", "", func() {}, err
@@ -72,30 +74,30 @@ func IsTikTokPhotoURL(rawURL string) bool {
 // TikTokPhotos downloads the pictures of a TikTok photo post (slideshow) in
 // post order with gallery-dl; yt-dlp cannot download them. The slideshow's
 // background music is skipped. It also returns the post caption ("" if none).
-func TikTokPhotos(rawURL string) ([]MediaFile, string, func(), error) {
-	if err := validateTikTokURL(rawURL); err != nil {
+func TikTokPhotos(rawURL string) ([]helpers.MediaFile, string, func(), error) {
+	if err := ValidateTikTokURL(rawURL); err != nil {
 		return nil, "", func() {}, err
 	}
 
-	cookiesArgs, cleanupCookies, err := ytDlpCookiesArgs()
+	cookiesArgs, cleanupCookies, err := helpers.YtDlpCookiesArgs()
 	if err != nil {
 		return nil, "", func() {}, fmt.Errorf("configure gallery-dl cookies: %w", err)
 	}
 	defer cleanupCookies()
 
-	tempDir, cleanup, err := runGalleryDL(rawURL, cookiesArgs, "-o", "audio=false", "-o", "videos=false", "--write-metadata")
+	tempDir, cleanup, err := helpers.RunGalleryDL(rawURL, cookiesArgs, "-o", "audio=false", "-o", "videos=false", "--write-metadata")
 	if err != nil {
 		return nil, "", func() {}, fmt.Errorf("TikTok photo post: %w", err)
 	}
 
-	files, err := collectMediaFiles(tempDir)
+	files, err := helpers.CollectMediaFiles(tempDir)
 	if err != nil {
 		cleanup()
 		return nil, "", func() {}, err
 	}
 	// gallery-dl keeps TikTok's own field name, "desc", for the caption.
-	description := readMetadataText(tempDir, "desc", "description")
-	var images []MediaFile
+	description := helpers.ReadMetadataText(tempDir, "desc", "description")
+	var images []helpers.MediaFile
 	for _, file := range files {
 		if file.Type == "image" {
 			images = append(images, file)
@@ -108,7 +110,7 @@ func TikTokPhotos(rawURL string) ([]MediaFile, string, func(), error) {
 	return images, description, cleanup, nil
 }
 
-func validateTikTokURL(rawURL string) error {
+func ValidateTikTokURL(rawURL string) error {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
 		return fmt.Errorf("parse TikTok URL: %w", err)

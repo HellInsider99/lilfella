@@ -1,9 +1,9 @@
-package downloader
+package tests
 
 import (
-	"os"
-	"path/filepath"
 	"testing"
+
+	"deezer-bot/downloader/visual"
 )
 
 func TestInstagramShortcode(t *testing.T) {
@@ -24,15 +24,15 @@ func TestInstagramShortcode(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			if got := instagramShortcode(test.url); got != test.want {
-				t.Fatalf("instagramShortcode(%q) = %q, want %q", test.url, got, test.want)
+			if got := visual.InstagramShortcode(test.url); got != test.want {
+				t.Fatalf("InstagramShortcode(%q) = %q, want %q", test.url, got, test.want)
 			}
 		})
 	}
 }
 
 func TestInstagramReelRejectsURLWithoutShortcode(t *testing.T) {
-	path, cleanup, err := InstagramReel("https://www.instagram.com/accounts/login/")
+	path, cleanup, err := visual.InstagramReel("https://www.instagram.com/accounts/login/")
 	if err == nil {
 		cleanup()
 		t.Fatal("InstagramReel() error = nil, want missing-shortcode error")
@@ -42,37 +42,8 @@ func TestInstagramReelRejectsURLWithoutShortcode(t *testing.T) {
 	}
 }
 
-func TestFindFileWithExtension(t *testing.T) {
-	root := t.TempDir()
-	videoDir := filepath.Join(root, "profile")
-	if err := os.Mkdir(videoDir, 0o755); err != nil {
-		t.Fatal(err)
-	}
-	videoPath := filepath.Join(videoDir, "post.mp4")
-	if err := os.WriteFile(filepath.Join(videoDir, "post.jpg"), []byte("image"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(videoPath, []byte("video"), 0o600); err != nil {
-		t.Fatal(err)
-	}
-
-	got, err := findFileWithExtension(root, ".mp4")
-	if err != nil {
-		t.Fatalf("findFileWithExtension() error = %v", err)
-	}
-	if got != videoPath {
-		t.Errorf("findFileWithExtension() = %q, want %q", got, videoPath)
-	}
-}
-
-func TestFindFileWithExtensionReturnsErrorWhenMissing(t *testing.T) {
-	if _, err := findFileWithExtension(t.TempDir(), ".mp4"); err == nil {
-		t.Fatal("findFileWithExtension() error = nil, want missing-file error")
-	}
-}
-
 func TestInstagramMediaRejectsURLWithoutShortcode(t *testing.T) {
-	if _, _, err := InstagramMedia("https://www.instagram.com/accounts/login/"); err == nil {
+	if _, _, err := visual.InstagramMedia("https://www.instagram.com/accounts/login/"); err == nil {
 		t.Fatal("InstagramMedia() error = nil, want missing-shortcode error")
 	}
 }

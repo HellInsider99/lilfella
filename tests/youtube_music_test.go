@@ -1,6 +1,10 @@
-package main
+package tests
 
-import "testing"
+import (
+	"testing"
+
+	"deezer-bot/downloader/audio"
+)
 
 func TestParseYouTubeTrackName(t *testing.T) {
 	tests := []struct {
@@ -19,20 +23,20 @@ func TestParseYouTubeTrackName(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			gotTitle, gotArtist := parseYouTubeTrackName(test.rawTitle, test.fallback)
+			gotTitle, gotArtist := audio.ParseYouTubeTrackName(test.rawTitle, test.fallback)
 			if gotTitle != test.wantTitle || gotArtist != test.wantArtist {
-				t.Fatalf("parseYouTubeTrackName() = %q, %q; want %q, %q", gotTitle, gotArtist, test.wantTitle, test.wantArtist)
+				t.Fatalf("ParseYouTubeTrackName() = %q, %q; want %q, %q", gotTitle, gotArtist, test.wantTitle, test.wantArtist)
 			}
 		})
 	}
 }
 
 func TestYouTubeTrackMetadataIsCleaned(t *testing.T) {
-	title, artist := parseYouTubeTrackName("Track Name (Official Video) · Artist Name - Topic", "")
-	if got := CleanTrackTitle(title); got != "track name" {
+	title, artist := audio.ParseYouTubeTrackName("Track Name (Official Video) · Artist Name - Topic", "")
+	if got := audio.CleanTrackTitle(title); got != "track name" {
 		t.Fatalf("CleanTrackTitle() = %q, want %q", got, "track name")
 	}
-	if got := CleanArtistName(artist); got != "artist name" {
+	if got := audio.CleanArtistName(artist); got != "artist name" {
 		t.Fatalf("CleanArtistName() = %q, want %q", got, "artist name")
 	}
 }
@@ -50,9 +54,9 @@ func TestExtractYouTubeVideoID(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			got, err := extractYouTubeVideoID(test.url)
+			got, err := audio.ExtractYouTubeVideoID(test.url)
 			if err != nil || got != test.want {
-				t.Fatalf("extractYouTubeVideoID() = %q, %v; want %q", got, err, test.want)
+				t.Fatalf("ExtractYouTubeVideoID() = %q, %v; want %q", got, err, test.want)
 			}
 		})
 	}
@@ -60,15 +64,15 @@ func TestExtractYouTubeVideoID(t *testing.T) {
 
 func TestYouTubeArtistLooksSuspicious(t *testing.T) {
 	for _, artist := range []string{"Release", "Provided to YouTube", "Official Audio"} {
-		if !youtubeArtistLooksSuspicious(artist) {
-			t.Errorf("youtubeArtistLooksSuspicious(%q) = false, want true", artist)
+		if !audio.YouTubeArtistLooksSuspicious(artist) {
+			t.Errorf("YouTubeArtistLooksSuspicious(%q) = false, want true", artist)
 		}
 	}
-	if youtubeArtistLooksSuspicious("Gost & Perturbator") {
-		t.Error("youtubeArtistLooksSuspicious(valid artist) = true, want false")
+	if audio.YouTubeArtistLooksSuspicious("Gost & Perturbator") {
+		t.Error("YouTubeArtistLooksSuspicious(valid artist) = true, want false")
 	}
-	if youtubeArtistLooksSuspicious("Gost - Topic") {
-		t.Error("youtubeArtistLooksSuspicious(Topic channel) = true, want false")
+	if audio.YouTubeArtistLooksSuspicious("Gost - Topic") {
+		t.Error("YouTubeArtistLooksSuspicious(Topic channel) = true, want false")
 	}
 }
 
@@ -80,34 +84,34 @@ func TestCleanYouTubeArtistName(t *testing.T) {
 		"Gost & Perturbator - Topic": "Gost & Perturbator",
 	}
 	for input, want := range tests {
-		if got := cleanYouTubeArtistName(input); got != want {
-			t.Errorf("cleanYouTubeArtistName(%q) = %q, want %q", input, got, want)
+		if got := audio.CleanYouTubeArtistName(input); got != want {
+			t.Errorf("CleanYouTubeArtistName(%q) = %q, want %q", input, got, want)
 		}
 	}
 }
 
 func TestParseYouTubeDuration(t *testing.T) {
-	got, err := parseYouTubeDuration("PT1H2M3S")
+	got, err := audio.ParseYouTubeDuration("PT1H2M3S")
 	if err != nil {
-		t.Fatalf("parseYouTubeDuration() error = %v", err)
+		t.Fatalf("ParseYouTubeDuration() error = %v", err)
 	}
 	if got != 3723000 {
-		t.Fatalf("parseYouTubeDuration() = %d, want 3723000", got)
+		t.Fatalf("ParseYouTubeDuration() = %d, want 3723000", got)
 	}
 }
 
 func TestFindBestYouTubeMatch(t *testing.T) {
-	results := []TrackResult{
+	results := []audio.TrackResult{
 		{Title: "Artist Name - Track Name (Official Video)", DurationMs: 202000, URL: "https://example.com/video"},
 		{Title: "Track Name", DurationMs: 206001, URL: "https://example.com/too-long"},
 	}
 
-	match := FindBestYouTubeMatch(200000, "track name", results)
+	match := audio.FindBestYouTubeMatch(200000, "track name", results)
 	if match == nil || match.URL != "https://example.com/video" {
 		t.Fatalf("FindBestYouTubeMatch() = %#v, want first result", match)
 	}
 
-	if match := FindBestYouTubeMatch(200000, "track name", []TrackResult{{Title: "Artist Name - Different Track", DurationMs: 200000}}); match != nil {
+	if match := audio.FindBestYouTubeMatch(200000, "track name", []audio.TrackResult{{Title: "Artist Name - Different Track", DurationMs: 200000}}); match != nil {
 		t.Fatalf("FindBestYouTubeMatch() = %#v, want nil for title mismatch", match)
 	}
 }

@@ -1,4 +1,4 @@
-package main
+package audio
 
 type Track struct {
 	Title          string

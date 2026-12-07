@@ -1,4 +1,4 @@
-package downloader
+package helpers
 
 import (
 	"fmt"
@@ -14,12 +14,12 @@ type MediaFile struct {
 	Type string // "image" or "video"
 }
 
-// runGalleryDL downloads rawURL with gallery-dl into a new temp directory,
+// RunGalleryDL downloads rawURL with gallery-dl into a new temp directory,
 // naming files by their position in the post ("001.jpg", "002.mp4", ...).
 // cookiesArgs is either empty or {"--cookies", path}, as returned by the
 // yt-dlp cookie helpers; gallery-dl accepts the same flag. The returned cleanup
 // removes the directory.
-func runGalleryDL(rawURL string, cookiesArgs []string, extraArgs ...string) (string, func(), error) {
+func RunGalleryDL(rawURL string, cookiesArgs []string, extraArgs ...string) (string, func(), error) {
 	tempDir, err := os.MkdirTemp("", "lilfella-gallery-dl-")
 	if err != nil {
 		return "", func() {}, fmt.Errorf("create gallery-dl temp directory: %w", err)
@@ -37,9 +37,9 @@ func runGalleryDL(rawURL string, cookiesArgs []string, extraArgs ...string) (str
 	return tempDir, cleanup, nil
 }
 
-// collectMediaFiles returns downloaded media files in dir, sorted by name
+// CollectMediaFiles returns downloaded media files in dir, sorted by name
 // (gallery-dl numbers them in post order), classified as image or video.
-func collectMediaFiles(dir string) ([]MediaFile, error) {
+func CollectMediaFiles(dir string) ([]MediaFile, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, fmt.Errorf("scan downloaded media: %w", err)

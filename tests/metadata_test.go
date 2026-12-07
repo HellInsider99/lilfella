@@ -1,9 +1,11 @@
-package downloader
+package tests
 
 import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"deezer-bot/helpers"
 )
 
 func TestReadMetadataText(t *testing.T) {
@@ -20,16 +22,16 @@ func TestReadMetadataText(t *testing.T) {
 		}
 	}
 
-	if got := readMetadataText(dir, "description"); got != "Hello from the post" {
-		t.Errorf("readMetadataText(description) = %q, want %q", got, "Hello from the post")
+	if got := helpers.ReadMetadataText(dir, "description"); got != "Hello from the post" {
+		t.Errorf("ReadMetadataText(description) = %q, want %q", got, "Hello from the post")
 	}
-	if got := readMetadataText(dir, "desc", "description"); got != "tiktok text" {
-		t.Errorf("readMetadataText(desc, description) = %q, want %q", got, "tiktok text")
+	if got := helpers.ReadMetadataText(dir, "desc", "description"); got != "tiktok text" {
+		t.Errorf("ReadMetadataText(desc, description) = %q, want %q", got, "tiktok text")
 	}
-	if got := readMetadataText(dir, "title"); got != "" {
-		t.Errorf("readMetadataText(missing key) = %q, want empty", got)
+	if got := helpers.ReadMetadataText(dir, "title"); got != "" {
+		t.Errorf("ReadMetadataText(missing key) = %q, want empty", got)
 	}
-	if got := readMetadataText(t.TempDir(), "description"); got != "" {
-		t.Errorf("readMetadataText(empty dir) = %q, want empty", got)
+	if got := helpers.ReadMetadataText(t.TempDir(), "description"); got != "" {
+		t.Errorf("ReadMetadataText(empty dir) = %q, want empty", got)
 	}
 }

@@ -5,21 +5,13 @@ import (
 	"html"
 	"log"
 	"os"
-	"regexp"
 	"strings"
-	"unicode"
 
-	"deezer-bot/downloader"
+	"deezer-bot/downloader/audio"
+	"deezer-bot/downloader/visual"
+	"deezer-bot/helpers"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
-)
-
-var (
-	twitterURLPattern   = regexp.MustCompile(`https?://(?:www\.)?(?:x\.com|twitter\.com|vxtwitter\.com)/[^\s]+`)
-	instagramURLPattern = regexp.MustCompile(`https?://(?:(?:www|m)\.)?instagram\.com/(?:reels?|p)/[^\s]+`)
-	redditURLPattern    = regexp.MustCompile(`https?://(?:(?:www|old|new)\.)?reddit\.com/(?:r/[^/\s]+/(?:comments|s|gallery)/[^\s]+)[^\s]*|https?://redd\.it/[A-Za-z0-9]+[^\s]*`)
-	shortsURLPattern    = regexp.MustCompile(`https?://(?:www\.)?(?:youtube\.com/shorts|music\.youtube\.com/shorts)/[^\s?]+`)
-	tiktokURLPattern    = regexp.MustCompile(`https?://(?:(?:www|m)\.)?tiktok\.com/(?:@[^/\s]+/(?:video|photo)/\d+|t/[^/\s]+)[^\s]*|https?://(?:vm|vt)\.tiktok\.com/[^\s]+`)
 )
 
 func main() {
@@ -43,11 +35,11 @@ func main() {
 		log.Fatal(err)
 	}
 
-	platforms := []Platform{
-		NewSpotifyPlatform(os.Getenv("SPOTIFY_CLIENT_ID"), os.Getenv("SPOTIFY_CLIENT_SECRET")),
-		NewDeezerPlatform(),
-		NewYouTubePlatform(os.Getenv("YOUTUBE_API_KEY")),
-		NewAppleMusicPlatform(),
+	platforms := []audio.Platform{
+		audio.NewSpotifyPlatform(os.Getenv("SPOTIFY_CLIENT_ID"), os.Getenv("SPOTIFY_CLIENT_SECRET")),
+		audio.NewDeezerPlatform(),
+		audio.NewYouTubePlatform(os.Getenv("YOUTUBE_API_KEY")),
+		audio.NewAppleMusicPlatform(),
 	}
 
 	log.Printf("Bot started as @%s", bot.Self.UserName)
@@ -66,7 +58,7 @@ func main() {
 			handleSticker(bot, update.Message)
 			continue
 		}
-		if mediaURL, mediaType, ok := findDownloadableMediaInMessage(update.Message); ok {
+		if mediaURL, mediaType, ok := visual.FindDownloadableMediaInMessage(update.Message); ok {
 			log.Printf("downloadable media detected: type=%s chat_id=%d message_id=%d", mediaType, update.Message.Chat.ID, update.Message.MessageID)
 			if update.Message.Chat.IsPrivate() {
 				handleDownloadableMedia(bot, update.Message, mediaURL, mediaType)
@@ -86,50 +78,6 @@ func main() {
 			handleMessage(bot, update.Message, platforms, false)
 		}
 	}
-}
-
-func findDownloadableMedia(text string) (string, string, bool) {
-	if match := twitterURLPattern.FindString(text); match != "" {
-		return strings.TrimRight(match, ".,!?)]}"), "twitter", true
-	}
-	if match := instagramURLPattern.FindString(text); match != "" {
-		return strings.TrimRight(match, ".,!?)]}"), "instagram", true
-	}
-	if match := redditURLPattern.FindString(text); match != "" {
-		return strings.TrimRight(match, ".,!?)]}"), "reddit", true
-	}
-	if match := shortsURLPattern.FindString(text); match != "" {
-		return strings.TrimRight(match, ".,!?)]}"), "youtube-video", true
-	}
-	if match := tiktokURLPattern.FindString(text); match != "" {
-		return strings.TrimRight(match, ".,!?)]}"), "tiktok", true
-	}
-	return "", "", false
-}
-
-func findDownloadableMediaInMessage(message *tgbotapi.Message) (string, string, bool) {
-	if message == nil {
-		return "", "", false
-	}
-
-	for _, text := range []string{message.Text, message.Caption} {
-		if mediaURL, mediaType, ok := findDownloadableMedia(text); ok {
-			return mediaURL, mediaType, true
-		}
-	}
-
-	for _, entities := range [][]tgbotapi.MessageEntity{message.Entities, message.CaptionEntities} {
-		for _, entity := range entities {
-			if entity.Type != "text_link" || entity.URL == "" {
-				continue
-			}
-			if mediaURL, mediaType, ok := findDownloadableMedia(entity.URL); ok {
-				return mediaURL, mediaType, true
-			}
-		}
-	}
-
-	return "", "", false
 }
 
 func handleDownloadableMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, rawURL, mediaType string) {
@@ -152,7 +100,7 @@ func handleDownloadableMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, ra
 
 	switch mediaType {
 	case "twitter":
-		media, text, err := downloader.TwitterMedia(rawURL)
+		media, text, err := visual.TwitterMedia(rawURL)
 		if err != nil {
 			log.Printf("Twitter media resolution failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 			failStatus()
@@ -160,7 +108,7 @@ func handleDownloadableMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, ra
 		}
 		if len(media) == 1 {
 			item := media[0]
-			captionHTML := mediaCaption(text)
+			captionHTML := helpers.MediaCaption(text)
 			var err error
 			switch item.Type {
 			case "image":
@@ -178,14 +126,14 @@ func handleDownloadableMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, ra
 			log.Printf("Twitter media sent: count=1 has_caption=%t chat_id=%d message_id=%d", text != "", message.Chat.ID, message.MessageID)
 			return
 		}
-		caption := &captionOnce{html: mediaCaption(text)}
+		caption := helpers.NewCaptionOnce(helpers.MediaCaption(text))
 		// Consecutive photos are collected and sent as albums, keeping post order.
 		var pendingPhotos []string
 		flushPhotos := func() bool {
 			if len(pendingPhotos) == 0 {
 				return true
 			}
-			err := sendPhotoURLs(bot, message, pendingPhotos, caption.take())
+			err := sendPhotoURLs(bot, message, pendingPhotos, caption.Take())
 			pendingPhotos = nil
 			if err != nil {
 				log.Printf("Twitter photo send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
@@ -202,7 +150,7 @@ func handleDownloadableMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, ra
 				if !flushPhotos() {
 					return
 				}
-				if err := sendVideoURL(bot, message, item.URL, caption.take()); err != nil {
+				if err := sendVideoURL(bot, message, item.URL, caption.Take()); err != nil {
 					log.Printf("Twitter video send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 					failStatus()
 					return
@@ -219,32 +167,32 @@ func handleDownloadableMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, ra
 		log.Printf("Twitter media sent: count=%d has_caption=%t chat_id=%d message_id=%d", len(media), text != "", message.Chat.ID, message.MessageID)
 		deleteMessage(bot, message.Chat.ID, statusID)
 	case "instagram":
-		post, cleanup, err := downloader.InstagramMedia(rawURL)
+		post, cleanup, err := visual.InstagramMedia(rawURL)
 		if err != nil {
 			log.Printf("Instagram download failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 			failStatus()
 			return
 		}
 		defer cleanup()
-		if err := deliverMediaFiles(bot, message, statusID, post.Items, mediaCaption(post.Description)); err != nil {
+		if err := deliverMediaFiles(bot, message, statusID, post.Items, helpers.MediaCaption(post.Description)); err != nil {
 			log.Printf("Instagram media send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 			failStatus()
 			return
 		}
 		log.Printf("Instagram media sent: count=%d has_caption=%t chat_id=%d message_id=%d", len(post.Items), post.Description != "", message.Chat.ID, message.MessageID)
 	case "reddit":
-		media, text, err := downloader.RedditMedia(rawURL)
+		media, text, err := visual.RedditMedia(rawURL)
 		if err != nil {
 			log.Printf("Reddit media resolution failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 			failStatus()
 			return
 		}
 		if len(media) == 1 {
-			captionHTML := mediaCaption(text)
+			captionHTML := helpers.MediaCaption(text)
 			if media[0].Type == "image" {
 				err = deliverPhotoURL(bot, message, statusID, media[0].URL, captionHTML)
 			} else {
-				filePath, cleanup, downloadErr := downloader.RedditVideo(rawURL)
+				filePath, cleanup, downloadErr := visual.RedditVideo(rawURL)
 				if downloadErr != nil {
 					log.Printf("Reddit video download failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, downloadErr)
 					failStatus()
@@ -261,14 +209,14 @@ func handleDownloadableMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, ra
 			log.Printf("Reddit media sent: count=1 has_caption=%t chat_id=%d message_id=%d", text != "", message.Chat.ID, message.MessageID)
 			return
 		}
-		caption := &captionOnce{html: mediaCaption(text)}
+		caption := helpers.NewCaptionOnce(helpers.MediaCaption(text))
 		// Consecutive photos are collected and sent as albums, keeping post order.
 		var pendingPhotos []string
 		flushPhotos := func() bool {
 			if len(pendingPhotos) == 0 {
 				return true
 			}
-			err := sendPhotoURLs(bot, message, pendingPhotos, caption.take())
+			err := sendPhotoURLs(bot, message, pendingPhotos, caption.Take())
 			pendingPhotos = nil
 			if err != nil {
 				log.Printf("Reddit photo send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
@@ -286,13 +234,13 @@ func handleDownloadableMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, ra
 				return
 			}
 
-			filePath, cleanup, err := downloader.RedditVideo(rawURL)
+			filePath, cleanup, err := visual.RedditVideo(rawURL)
 			if err != nil {
 				log.Printf("Reddit video download failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 				failStatus()
 				return
 			}
-			err = sendLocalVideo(bot, message, filePath, caption.take())
+			err = sendLocalVideo(bot, message, filePath, caption.Take())
 			cleanup()
 			if err != nil {
 				log.Printf("Reddit video send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
@@ -306,25 +254,25 @@ func handleDownloadableMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, ra
 		log.Printf("Reddit media sent: count=%d has_caption=%t chat_id=%d message_id=%d", len(media), text != "", message.Chat.ID, message.MessageID)
 		deleteMessage(bot, message.Chat.ID, statusID)
 	case "youtube-video":
-		filePath, title, cleanup, err := downloader.YouTubeVideo(rawURL)
+		filePath, title, cleanup, err := visual.YouTubeVideo(rawURL)
 		if err != nil {
 			log.Printf("YouTube video download failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 			failStatus()
 			return
 		}
 		defer cleanup()
-		if err := deliverLocalVideo(bot, message, statusID, filePath, mediaCaption(title)); err != nil {
+		if err := deliverLocalVideo(bot, message, statusID, filePath, helpers.MediaCaption(title)); err != nil {
 			log.Printf("YouTube video send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 			failStatus()
 			return
 		}
 		log.Printf("YouTube video sent: chat_id=%d message_id=%d", message.Chat.ID, message.MessageID)
 	case "tiktok":
-		if !downloader.IsTikTokPhotoURL(rawURL) {
-			filePath, description, cleanup, err := downloader.TikTokVideo(rawURL)
+		if !visual.IsTikTokPhotoURL(rawURL) {
+			filePath, description, cleanup, err := visual.TikTokVideo(rawURL)
 			if err == nil {
 				defer cleanup()
-				if err := deliverLocalVideo(bot, message, statusID, filePath, mediaCaption(description)); err != nil {
+				if err := deliverLocalVideo(bot, message, statusID, filePath, helpers.MediaCaption(description)); err != nil {
 					log.Printf("TikTok video send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 					failStatus()
 					return
@@ -336,14 +284,14 @@ func handleDownloadableMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, ra
 			log.Printf("TikTok video download failed; trying photo post: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 		}
 
-		photos, description, cleanup, err := downloader.TikTokPhotos(rawURL)
+		photos, description, cleanup, err := visual.TikTokPhotos(rawURL)
 		if err != nil {
 			log.Printf("TikTok download failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 			failStatus()
 			return
 		}
 		defer cleanup()
-		if err := deliverMediaFiles(bot, message, statusID, photos, mediaCaption(description)); err != nil {
+		if err := deliverMediaFiles(bot, message, statusID, photos, helpers.MediaCaption(description)); err != nil {
 			log.Printf("TikTok photo send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 			failStatus()
 			return
@@ -417,7 +365,7 @@ func deliverLocalVideo(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID
 // deliverMediaFiles shows a single downloaded item in place of the status
 // message. Several items can't fit in one message, so they are sent as albums
 // and the status message is deleted.
-func deliverMediaFiles(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, media []downloader.MediaFile, captionHTML string) error {
+func deliverMediaFiles(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, media []helpers.MediaFile, captionHTML string) error {
 	if len(media) != 1 {
 		if err := sendMediaFiles(bot, message, media, captionHTML); err != nil {
 			return err
@@ -453,7 +401,7 @@ func localVideoMedia(message *tgbotapi.Message, filePath, captionHTML string) (t
 	setInputMediaCaption(&video.BaseInputMedia, captionHTML)
 	video.SupportsStreaming = true
 
-	thumbnailPath, cleanupThumbnail, err := downloader.VideoThumbnail(filePath)
+	thumbnailPath, cleanupThumbnail, err := helpers.VideoThumbnail(filePath)
 	if err != nil {
 		log.Printf("video thumbnail generation failed; sending without custom thumbnail: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 		return video, func() {}
@@ -489,7 +437,7 @@ func sendLocalVideo(bot *tgbotapi.BotAPI, message *tgbotapi.Message, filePath, c
 	video.DisableNotification = true
 	video.SupportsStreaming = true
 
-	thumbnailPath, cleanupThumbnail, err := downloader.VideoThumbnail(filePath)
+	thumbnailPath, cleanupThumbnail, err := helpers.VideoThumbnail(filePath)
 	if err != nil {
 		log.Printf("video thumbnail generation failed; sending without custom thumbnail: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 	} else {
@@ -501,71 +449,12 @@ func sendLocalVideo(bot *tgbotapi.BotAPI, message *tgbotapi.Message, filePath, c
 	return err
 }
 
-// telegramMediaGroupLimit is the maximum number of items Telegram accepts in one album.
-const telegramMediaGroupLimit = 10
-
-// telegramCaptionLimit is the maximum caption length Telegram accepts, in
-// UTF-16 code units, counted after HTML tags are removed.
-const telegramCaptionLimit = 1024
-
-// mediaCaption formats post text as an HTML expandable quote for a Telegram
-// caption, trimming it to fit telegramCaptionLimit. It returns "" for empty text.
-func mediaCaption(description string) string {
-	description = strings.TrimSpace(description)
-	if description == "" {
-		return ""
-	}
-	return "<blockquote expandable>" + html.EscapeString(truncateUTF16(description, telegramCaptionLimit)) + "</blockquote>"
-}
-
-// truncateUTF16 shortens text to at most limit UTF-16 code units (how Telegram
-// counts length), ending with "…" when it had to cut. It never splits a rune.
-func truncateUTF16(text string, limit int) string {
-	length := 0
-	for _, r := range text {
-		length += utf16RuneLen(r)
-	}
-	if length <= limit {
-		return text
-	}
-
-	const ellipsis = "…"
-	budget := limit - utf16RuneLen([]rune(ellipsis)[0])
-	used := 0
-	for i, r := range text {
-		if used+utf16RuneLen(r) > budget {
-			return strings.TrimRightFunc(text[:i], unicode.IsSpace) + ellipsis
-		}
-		used += utf16RuneLen(r)
-	}
-	return text
-}
-
-func utf16RuneLen(r rune) int {
-	if r >= 0x10000 {
-		return 2
-	}
-	return 1
-}
-
-// captionOnce hands a caption to the first message sent for a post only, so
-// posts split into several messages show the text once, under the first.
-type captionOnce struct {
-	html string
-}
-
-func (c *captionOnce) take() string {
-	captionHTML := c.html
-	c.html = ""
-	return captionHTML
-}
-
 // sendPhotoURLs sends photos by URL in order, grouped into albums of up to
-// telegramMediaGroupLimit. A group with a single photo (an album needs at least
+// helpers.MediaGroupLimit. A group with a single photo (an album needs at least
 // two) is sent as a regular photo message. An empty list sends nothing.
 // captionHTML, if not empty, goes under the first message.
 func sendPhotoURLs(bot *tgbotapi.BotAPI, message *tgbotapi.Message, urls []string, captionHTML string) error {
-	for groupIndex, group := range chunkSlice(urls, telegramMediaGroupLimit) {
+	for groupIndex, group := range helpers.ChunkSlice(urls, helpers.MediaGroupLimit) {
 		caption := ""
 		if groupIndex == 0 {
 			caption = captionHTML
@@ -604,11 +493,11 @@ func sendPhotoURLs(bot *tgbotapi.BotAPI, message *tgbotapi.Message, urls []strin
 }
 
 // sendMediaFiles sends downloaded media in post order, grouped into albums of up
-// to telegramMediaGroupLimit items. A group with a single item (an album needs
+// to helpers.MediaGroupLimit items. A group with a single item (an album needs
 // at least two) is sent as a regular photo or video message. captionHTML, if
 // not empty, is attached to the first item, so it shows under the first message.
-func sendMediaFiles(bot *tgbotapi.BotAPI, message *tgbotapi.Message, media []downloader.MediaFile, captionHTML string) error {
-	for groupIndex, group := range chunkSlice(media, telegramMediaGroupLimit) {
+func sendMediaFiles(bot *tgbotapi.BotAPI, message *tgbotapi.Message, media []helpers.MediaFile, captionHTML string) error {
+	for groupIndex, group := range helpers.ChunkSlice(media, helpers.MediaGroupLimit) {
 		caption := ""
 		if groupIndex == 0 {
 			caption = captionHTML
@@ -643,7 +532,7 @@ func sendMediaFiles(bot *tgbotapi.BotAPI, message *tgbotapi.Message, media []dow
 
 // sendMediaFileAlbum sends group as one album. captionHTML, if not empty, goes
 // on the first item; Telegram shows it under the album.
-func sendMediaFileAlbum(bot *tgbotapi.BotAPI, message *tgbotapi.Message, group []downloader.MediaFile, captionHTML string) error {
+func sendMediaFileAlbum(bot *tgbotapi.BotAPI, message *tgbotapi.Message, group []helpers.MediaFile, captionHTML string) error {
 	files := make([]interface{}, 0, len(group))
 	for i, item := range group {
 		caption, parseMode := "", ""
@@ -663,7 +552,7 @@ func sendMediaFileAlbum(bot *tgbotapi.BotAPI, message *tgbotapi.Message, group [
 		video.Caption = caption
 		video.ParseMode = parseMode
 		video.SupportsStreaming = true
-		thumbnailPath, cleanupThumbnail, err := downloader.VideoThumbnail(item.Path)
+		thumbnailPath, cleanupThumbnail, err := helpers.VideoThumbnail(item.Path)
 		if err != nil {
 			log.Printf("video thumbnail generation failed; sending without custom thumbnail: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 		} else {
@@ -682,18 +571,7 @@ func sendMediaFileAlbum(bot *tgbotapi.BotAPI, message *tgbotapi.Message, group [
 	return nil
 }
 
-// chunkSlice splits items into consecutive groups of at most size items,
-// preserving order.
-func chunkSlice[T any](items []T, size int) [][]T {
-	var groups [][]T
-	for start := 0; start < len(items); start += size {
-		end := min(start+size, len(items))
-		groups = append(groups, items[start:end])
-	}
-	return groups
-}
-
-func findSourcePlatform(text string, platforms []Platform) (Platform, bool) {
+func findSourcePlatform(text string, platforms []audio.Platform) (audio.Platform, bool) {
 	for _, platform := range platforms {
 		if _, ok := platform.ExtractURL(text); ok {
 			return platform, true
@@ -702,7 +580,7 @@ func findSourcePlatform(text string, platforms []Platform) (Platform, bool) {
 	return nil, false
 }
 
-func handleMessage(bot *tgbotapi.BotAPI, message *tgbotapi.Message, platforms []Platform, isGroup bool) {
+func handleMessage(bot *tgbotapi.BotAPI, message *tgbotapi.Message, platforms []audio.Platform, isGroup bool) {
 	log.Printf("music link processing started: chat_id=%d message_id=%d group=%t", message.Chat.ID, message.MessageID, isGroup)
 	source, ok := findSourcePlatform(message.Text, platforms)
 	if !ok {
@@ -734,8 +612,8 @@ func handleMessage(bot *tgbotapi.BotAPI, message *tgbotapi.Message, platforms []
 		return
 	}
 	log.Printf("track identified: platform=%q artist=%q title=%q chat_id=%d message_id=%d", source.Name(), track.Artist, track.Title, message.Chat.ID, message.MessageID)
-	cleanTitle := CleanTrackTitle(track.Title)
-	cleanArtist := sanitizeSearchArtist(CleanArtistName(track.Artist))
+	cleanTitle := audio.CleanTrackTitle(track.Title)
+	cleanArtist := audio.SanitizeSearchArtist(audio.CleanArtistName(track.Artist))
 	if cleanTitle == "" {
 		log.Printf("track title is empty after cleanup: platform=%q chat_id=%d message_id=%d", source.Name(), message.Chat.ID, message.MessageID)
 		editStatus(bot, message.Chat.ID, statusMessage.MessageID, "❌ Не вдалося визначити назву або автора треку 😕")
@@ -805,7 +683,7 @@ func handleMessage(bot *tgbotapi.BotAPI, message *tgbotapi.Message, platforms []
 // message, falling back to a new reply if the edit fails.
 func sendYouTubeAudio(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, youtubeURL, artist, title, caption string) error {
 	log.Printf("YouTube audio download started: chat_id=%d message_id=%d", message.Chat.ID, message.MessageID)
-	filePath, cleanup, err := downloader.YouTubeAudio(youtubeURL)
+	filePath, cleanup, err := audio.YouTubeAudio(youtubeURL)
 	if err != nil {
 		return fmt.Errorf("YouTube audio download failed: %w", err)
 	}
@@ -815,33 +693,33 @@ func sendYouTubeAudio(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID 
 	title = strings.TrimSpace(title)
 	artist = strings.TrimSpace(artist)
 
-	audio := tgbotapi.NewAudio(message.Chat.ID, tgbotapi.FilePath(filePath))
-	audio.ReplyToMessageID = message.MessageID
-	audio.DisableNotification = true
-	audio.Caption = caption
-	audio.ParseMode = tgbotapi.ModeHTML
-	audio.Title = title
-	audio.Performer = artist
+	audioMessage := tgbotapi.NewAudio(message.Chat.ID, tgbotapi.FilePath(filePath))
+	audioMessage.ReplyToMessageID = message.MessageID
+	audioMessage.DisableNotification = true
+	audioMessage.Caption = caption
+	audioMessage.ParseMode = tgbotapi.ModeHTML
+	audioMessage.Title = title
+	audioMessage.Performer = artist
 
 	audioMedia := tgbotapi.NewInputMediaAudio(tgbotapi.FilePath(filePath))
 	setInputMediaCaption(&audioMedia.BaseInputMedia, caption)
 	audioMedia.Title = title
 	audioMedia.Performer = artist
 
-	videoID, err := extractYouTubeVideoID(youtubeURL)
+	videoID, err := audio.ExtractYouTubeVideoID(youtubeURL)
 	if err != nil {
 		log.Printf("YouTube audio thumbnail skipped: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
-	} else if thumbnailPath, cleanupThumbnail, thumbnailErr := downloader.YouTubeAudioThumbnail(videoID); thumbnailErr != nil {
+	} else if thumbnailPath, cleanupThumbnail, thumbnailErr := audio.YouTubeAudioThumbnail(videoID); thumbnailErr != nil {
 		log.Printf("YouTube audio thumbnail unavailable; sending without it: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, thumbnailErr)
 	} else {
 		defer cleanupThumbnail()
-		audio.Thumb = tgbotapi.FilePath(thumbnailPath)
+		audioMessage.Thumb = tgbotapi.FilePath(thumbnailPath)
 		audioMedia.Thumb = tgbotapi.FilePath(thumbnailPath)
 	}
 
 	log.Printf("YouTube audio upload started: chat_id=%d message_id=%d", message.Chat.ID, message.MessageID)
 	err = deliverToStatus(bot, message.Chat.ID, statusID, audioMedia, func() error {
-		_, err := bot.Send(audio)
+		_, err := bot.Send(audioMessage)
 		return err
 	})
 	if err != nil {

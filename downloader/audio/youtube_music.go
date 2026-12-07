@@ -1,4 +1,4 @@
-package main
+package audio
 
 import (
 	"encoding/json"
@@ -51,7 +51,7 @@ var youtubeTrackDelimiterPattern = regexp.MustCompile(`\s+[-·]\s+`)
 var youtubeTopicSuffixPattern = regexp.MustCompile(`(?i)\s*-\s*topic\s*$`)
 var youtubeReleasePrefixPattern = regexp.MustCompile(`(?i)^release\s*-\s*`)
 
-func parseYouTubeTrackName(rawTitle, fallbackArtist string) (string, string) {
+func ParseYouTubeTrackName(rawTitle, fallbackArtist string) (string, string) {
 	parts := youtubeTrackDelimiterPattern.Split(strings.TrimSpace(rawTitle), 2)
 	if len(parts) != 2 {
 		return rawTitle, fallbackArtist
@@ -98,14 +98,14 @@ func (platform *YouTubePlatform) TrackFromURL(trackURL string) (Track, error) {
 	if platform.apiKey == "" {
 		return Track{}, fmt.Errorf("YouTube API key is not set")
 	}
-	videoID, err := extractYouTubeVideoID(trackURL)
+	videoID, err := ExtractYouTubeVideoID(trackURL)
 	if err != nil {
 		return Track{}, err
 	}
 
 	track, primaryErr := platform.videoTrack(videoID)
-	if primaryErr == nil && strings.TrimSpace(track.Title) != "" && (!youtubeArtistLooksSuspicious(track.Artist) || youtubeArtistIsTopicChannel(track.Artist)) {
-		track.Artist = cleanYouTubeArtistName(track.Artist)
+	if primaryErr == nil && strings.TrimSpace(track.Title) != "" && (!YouTubeArtistLooksSuspicious(track.Artist) || youtubeArtistIsTopicChannel(track.Artist)) {
+		track.Artist = CleanYouTubeArtistName(track.Artist)
 		return track, nil
 	}
 	if primaryErr != nil {
@@ -121,7 +121,7 @@ func (platform *YouTubePlatform) TrackFromURL(trackURL string) (Track, error) {
 	return fallbackTrack, nil
 }
 
-func youtubeArtistLooksSuspicious(artist string) bool {
+func YouTubeArtistLooksSuspicious(artist string) bool {
 	cleaned := strings.ToLower(strings.TrimSpace(artist))
 	if cleaned == "" {
 		return true
@@ -142,7 +142,7 @@ func youtubeArtistIsTopicChannel(artist string) bool {
 	return strings.HasSuffix(cleaned, "- topic") || strings.Contains(cleaned, "release - topic")
 }
 
-func cleanYouTubeArtistName(artist string) string {
+func CleanYouTubeArtistName(artist string) string {
 	cleaned := strings.TrimSpace(artist)
 	cleaned = youtubeTopicSuffixPattern.ReplaceAllString(cleaned, "")
 	cleaned = youtubeReleasePrefixPattern.ReplaceAllString(cleaned, "")
@@ -167,17 +167,17 @@ func (platform *YouTubePlatform) trackFromOEmbed(trackURL, videoID string) (Trac
 	if err := json.NewDecoder(response.Body).Decode(&metadata); err != nil {
 		return Track{}, fmt.Errorf("decode oEmbed response: %w", err)
 	}
-	if strings.TrimSpace(metadata.Title) == "" || (youtubeArtistLooksSuspicious(metadata.AuthorName) && !youtubeArtistIsTopicChannel(metadata.AuthorName)) {
+	if strings.TrimSpace(metadata.Title) == "" || (YouTubeArtistLooksSuspicious(metadata.AuthorName) && !youtubeArtistIsTopicChannel(metadata.AuthorName)) {
 		return Track{}, fmt.Errorf("oEmbed metadata is incomplete or suspicious: title=%q, artist=%q", metadata.Title, metadata.AuthorName)
 	}
 	duration, err := platform.videoDuration(videoID)
 	if err != nil {
 		return Track{}, fmt.Errorf("get duration for oEmbed fallback: %w", err)
 	}
-	return Track{Title: metadata.Title, Artist: cleanYouTubeArtistName(metadata.AuthorName), DurationMs: duration}, nil
+	return Track{Title: metadata.Title, Artist: CleanYouTubeArtistName(metadata.AuthorName), DurationMs: duration}, nil
 }
 
-func extractYouTubeVideoID(rawURL string) (string, error) {
+func ExtractYouTubeVideoID(rawURL string) (string, error) {
 	parsedURL, err := url.Parse(rawURL)
 	if err != nil {
 		return "", fmt.Errorf("invalid YouTube URL: %w", err)
@@ -218,7 +218,7 @@ func (platform *YouTubePlatform) videoTrack(videoID string) (Track, error) {
 		return Track{}, fmt.Errorf("YouTube video not found")
 	}
 	item := videoResponse.Items[0]
-	duration, err := parseYouTubeDuration(item.ContentDetails.Duration)
+	duration, err := ParseYouTubeDuration(item.ContentDetails.Duration)
 	if err != nil {
 		return Track{}, fmt.Errorf("parse YouTube duration: %w", err)
 	}
@@ -303,10 +303,10 @@ func (platform *YouTubePlatform) videoDuration(videoID string) (int, error) {
 	if len(videoResponse.Items) == 0 {
 		return 0, fmt.Errorf("YouTube video not found")
 	}
-	return parseYouTubeDuration(videoResponse.Items[0].ContentDetails.Duration)
+	return ParseYouTubeDuration(videoResponse.Items[0].ContentDetails.Duration)
 }
 
-func parseYouTubeDuration(duration string) (int, error) {
+func ParseYouTubeDuration(duration string) (int, error) {
 	match := regexp.MustCompile(`^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$`).FindStringSubmatch(duration)
 	if len(match) == 0 {
 		return 0, fmt.Errorf("invalid YouTube duration %q", duration)

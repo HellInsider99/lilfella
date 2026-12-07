@@ -1,9 +1,11 @@
-package downloader
+package tests
 
 import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"deezer-bot/helpers"
 )
 
 func TestCollectMediaFilesOrdersAndClassifies(t *testing.T) {
@@ -14,17 +16,17 @@ func TestCollectMediaFilesOrdersAndClassifies(t *testing.T) {
 		}
 	}
 
-	got, err := collectMediaFiles(dir)
+	got, err := helpers.CollectMediaFiles(dir)
 	if err != nil {
-		t.Fatalf("collectMediaFiles() error = %v", err)
+		t.Fatalf("CollectMediaFiles() error = %v", err)
 	}
-	want := []MediaFile{
+	want := []helpers.MediaFile{
 		{Path: filepath.Join(dir, "001.jpg"), Type: "image"},
 		{Path: filepath.Join(dir, "002.mp4"), Type: "video"},
 		{Path: filepath.Join(dir, "003.webp"), Type: "image"},
 	}
 	if len(got) != len(want) {
-		t.Fatalf("collectMediaFiles() = %v, want %v", got, want)
+		t.Fatalf("CollectMediaFiles() = %v, want %v", got, want)
 	}
 	for i := range want {
 		if got[i] != want[i] {
@@ -34,7 +36,7 @@ func TestCollectMediaFilesOrdersAndClassifies(t *testing.T) {
 }
 
 func TestCollectMediaFilesReturnsErrorWhenEmpty(t *testing.T) {
-	if _, err := collectMediaFiles(t.TempDir()); err == nil {
-		t.Fatal("collectMediaFiles() error = nil, want no-media error")
+	if _, err := helpers.CollectMediaFiles(t.TempDir()); err == nil {
+		t.Fatal("CollectMediaFiles() error = nil, want no-media error")
 	}
 }

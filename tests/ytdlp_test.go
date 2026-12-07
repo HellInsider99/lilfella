@@ -1,23 +1,25 @@
-package downloader
+package tests
 
 import (
 	"os"
 	"path/filepath"
 	"reflect"
 	"testing"
+
+	"deezer-bot/helpers"
 )
 
 func TestYtDlpCookiesArgs(t *testing.T) {
 	t.Run("unset", func(t *testing.T) {
 		t.Setenv("YTDLP_COOKIES_FILE", "")
 
-		args, cleanup, err := ytDlpCookiesArgs()
+		args, cleanup, err := helpers.YtDlpCookiesArgs()
 		cleanup()
 		if err != nil {
-			t.Fatalf("ytDlpCookiesArgs() error = %v", err)
+			t.Fatalf("YtDlpCookiesArgs() error = %v", err)
 		}
 		if len(args) != 0 {
-			t.Fatalf("ytDlpCookiesArgs() = %v, want no arguments", args)
+			t.Fatalf("YtDlpCookiesArgs() = %v, want no arguments", args)
 		}
 	})
 
@@ -28,13 +30,13 @@ func TestYtDlpCookiesArgs(t *testing.T) {
 		}
 		t.Setenv("YTDLP_COOKIES_FILE", cookiesPath)
 
-		args, cleanup, err := ytDlpCookiesArgs()
+		args, cleanup, err := helpers.YtDlpCookiesArgs()
 		if err != nil {
-			t.Fatalf("ytDlpCookiesArgs() error = %v", err)
+			t.Fatalf("YtDlpCookiesArgs() error = %v", err)
 		}
 		defer cleanup()
 		if len(args) != 2 || args[0] != "--cookies" || args[1] == cookiesPath {
-			t.Fatalf("ytDlpCookiesArgs() = %v, want --cookies and a writable copy", args)
+			t.Fatalf("YtDlpCookiesArgs() = %v, want --cookies and a writable copy", args)
 		}
 		copiedContent, err := os.ReadFile(args[1])
 		if err != nil {
@@ -53,16 +55,16 @@ func TestYtDlpCookiesArgs(t *testing.T) {
 	t.Run("missing file", func(t *testing.T) {
 		t.Setenv("YTDLP_COOKIES_FILE", filepath.Join(t.TempDir(), "missing.txt"))
 
-		if _, _, err := ytDlpCookiesArgs(); err == nil {
-			t.Fatal("ytDlpCookiesArgs() error = nil, want missing-file error")
+		if _, _, err := helpers.YtDlpCookiesArgs(); err == nil {
+			t.Fatal("YtDlpCookiesArgs() error = nil, want missing-file error")
 		}
 	})
 
 	t.Run("directory", func(t *testing.T) {
 		t.Setenv("YTDLP_COOKIES_FILE", t.TempDir())
 
-		if _, _, err := ytDlpCookiesArgs(); err == nil {
-			t.Fatal("ytDlpCookiesArgs() error = nil, want regular-file error")
+		if _, _, err := helpers.YtDlpCookiesArgs(); err == nil {
+			t.Fatal("YtDlpCookiesArgs() error = nil, want regular-file error")
 		}
 	})
 }
@@ -76,13 +78,13 @@ func TestInstagramYtDlpCookiesArgs(t *testing.T) {
 		t.Setenv("INSTAGRAM_COOKIES_FILE", instagramCookiesPath)
 		t.Setenv("YTDLP_COOKIES_FILE", filepath.Join(t.TempDir(), "reddit-cookies.txt"))
 
-		args, cleanup, err := instagramYtDlpCookiesArgs()
+		args, cleanup, err := helpers.InstagramYtDlpCookiesArgs()
 		if err != nil {
-			t.Fatalf("instagramYtDlpCookiesArgs() error = %v", err)
+			t.Fatalf("InstagramYtDlpCookiesArgs() error = %v", err)
 		}
 		defer cleanup()
 		if len(args) != 2 || args[0] != "--cookies" {
-			t.Fatalf("instagramYtDlpCookiesArgs() = %v, want --cookies and a file path", args)
+			t.Fatalf("InstagramYtDlpCookiesArgs() = %v, want --cookies and a file path", args)
 		}
 		got, err := os.ReadFile(args[1])
 		if err != nil {
@@ -101,13 +103,13 @@ func TestInstagramYtDlpCookiesArgs(t *testing.T) {
 		t.Setenv("INSTAGRAM_COOKIES_FILE", "")
 		t.Setenv("YTDLP_COOKIES_FILE", cookiesPath)
 
-		args, cleanup, err := instagramYtDlpCookiesArgs()
+		args, cleanup, err := helpers.InstagramYtDlpCookiesArgs()
 		if err != nil {
-			t.Fatalf("instagramYtDlpCookiesArgs() error = %v", err)
+			t.Fatalf("InstagramYtDlpCookiesArgs() error = %v", err)
 		}
 		defer cleanup()
 		if len(args) != 2 || args[0] != "--cookies" {
-			t.Fatalf("instagramYtDlpCookiesArgs() = %v, want --cookies and a file path", args)
+			t.Fatalf("InstagramYtDlpCookiesArgs() = %v, want --cookies and a file path", args)
 		}
 		got, err := os.ReadFile(args[1])
 		if err != nil {

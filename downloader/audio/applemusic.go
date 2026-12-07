@@ -1,4 +1,4 @@
-package main
+package audio
 
 import (
 	"encoding/json"
@@ -44,7 +44,7 @@ func (platform *AppleMusicPlatform) ExtractURL(text string) (string, bool) {
 }
 
 func (platform *AppleMusicPlatform) TrackFromURL(trackURL string) (Track, error) {
-	trackID, err := appleMusicTrackID(trackURL)
+	trackID, err := AppleMusicTrackID(trackURL)
 	if err != nil {
 		return Track{}, err
 	}
@@ -119,8 +119,8 @@ func (platform *AppleMusicPlatform) searchResults(term string) ([]TrackResult, e
 	return results, nil
 }
 
-func findBestAppleMusicMatch(originalDurationMs int, originalCleanTitle, originalCleanArtist string, results []TrackResult) *TrackResult {
-	originalArtists := cleanCollaboratingArtists(originalCleanArtist)
+func FindBestAppleMusicMatch(originalDurationMs int, originalCleanTitle, originalCleanArtist string, results []TrackResult) *TrackResult {
+	originalArtists := CleanCollaboratingArtists(originalCleanArtist)
 	for index := range results {
 		result := &results[index]
 		durationDifference := originalDurationMs - result.DurationMs
@@ -131,7 +131,7 @@ func findBestAppleMusicMatch(originalDurationMs int, originalCleanTitle, origina
 		titleScore := CalculateSimilarity(originalCleanTitle, cleanResultTitle)
 		artistScore := 0.0
 		for _, originalArtist := range originalArtists {
-			for _, resultArtist := range cleanCollaboratingArtists(result.Artist) {
+			for _, resultArtist := range CleanCollaboratingArtists(result.Artist) {
 				if similarity := CalculateSimilarity(originalArtist, resultArtist); similarity > artistScore {
 					artistScore = similarity
 				}
@@ -175,10 +175,10 @@ func findBestAppleMusicMatchForSource(originalDurationMs int, originalCleanTitle
 		}
 		return nil
 	}
-	return findBestAppleMusicMatch(originalDurationMs, originalCleanTitle, originalCleanArtist, results)
+	return FindBestAppleMusicMatch(originalDurationMs, originalCleanTitle, originalCleanArtist, results)
 }
 
-func appleMusicTrackID(trackURL string) (string, error) {
+func AppleMusicTrackID(trackURL string) (string, error) {
 	parsedURL, err := url.Parse(trackURL)
 	if err != nil {
 		return "", fmt.Errorf("invalid Apple Music URL: %w", err)

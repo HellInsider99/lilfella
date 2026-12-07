@@ -1,4 +1,4 @@
-package downloader
+package helpers
 
 import (
 	"fmt"
@@ -7,13 +7,13 @@ import (
 	"strings"
 )
 
-func ytDlpCookiesArgs() ([]string, func(), error) {
+func YtDlpCookiesArgs() ([]string, func(), error) {
 	return ytDlpCookiesArgsFromEnv("YTDLP_COOKIES_FILE")
 }
 
-func instagramYtDlpCookiesArgs() ([]string, func(), error) {
+func InstagramYtDlpCookiesArgs() ([]string, func(), error) {
 	if strings.TrimSpace(os.Getenv("INSTAGRAM_COOKIES_FILE")) == "" {
-		return ytDlpCookiesArgs()
+		return YtDlpCookiesArgs()
 	}
 	return ytDlpCookiesArgsFromEnv("INSTAGRAM_COOKIES_FILE")
 }

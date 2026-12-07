@@ -1,6 +1,10 @@
-package downloader
+package tests
 
-import "testing"
+import (
+	"testing"
+
+	"deezer-bot/downloader/visual"
+)
 
 func TestValidateRedditURL(t *testing.T) {
 	tests := []struct {
@@ -19,9 +23,9 @@ func TestValidateRedditURL(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			err := validateRedditURL(test.url)
+			err := visual.ValidateRedditURL(test.url)
 			if (err != nil) != test.wantErr {
-				t.Fatalf("validateRedditURL(%q) error = %v, wantErr %t", test.url, err, test.wantErr)
+				t.Fatalf("ValidateRedditURL(%q) error = %v, wantErr %t", test.url, err, test.wantErr)
 			}
 		})
 	}
@@ -32,7 +36,7 @@ func TestParseRedditMediaGallery(t *testing.T) {
 		{"url":"https://preview.redd.it/one.jpg?width=1080&format=pjpg","ext":"jpg"},
 		{"url":"https://preview.redd.it/two.jpg?width=1080&format=pjpg","ext":"jpg"}
 	]}`)
-	items, _, err := parseRedditYTDlpMedia(output)
+	items, _, err := visual.ParseRedditYTDlpMedia(output)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -45,7 +49,7 @@ func TestParseRedditMediaGallery(t *testing.T) {
 }
 
 func TestParseRedditMediaVideo(t *testing.T) {
-	items, _, err := parseRedditYTDlpMedia([]byte(`{"url":"https://v.redd.it/video/DASH_720.mp4","ext":"mp4","vcodec":"h264"}`))
+	items, _, err := visual.ParseRedditYTDlpMedia([]byte(`{"url":"https://v.redd.it/video/DASH_720.mp4","ext":"mp4","vcodec":"h264"}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -59,30 +63,30 @@ func TestParseRedditMediaVideoFormats(t *testing.T) {
 		{"url":"https://v.redd.it/video/audio","ext":"m4a","vcodec":"none","acodec":"aac"},
 		{"url":"https://v.redd.it/video/DASH_720.mp4","ext":"mp4","vcodec":"h264"}
 	]}`)
-	items, _, err := parseRedditYTDlpMedia(output)
+	items, _, err := visual.ParseRedditYTDlpMedia(output)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(items) != 1 || items[0].Type != "video" {
-		t.Fatalf("parseRedditYTDlpMedia() = %#v, want one video item", items)
+		t.Fatalf("ParseRedditYTDlpMedia() = %#v, want one video item", items)
 	}
 }
 
 func TestRedditImageFromUnsupportedMediaURL(t *testing.T) {
 	output := []byte("ERROR: Unsupported URL : https://www.reddit.com/media?url=https%3A%2F%2Fpreview.redd.it%2Fimage.jpeg%3Fwidth%3D1080\n")
-	item, ok := redditImageFromUnsupportedURL(output)
+	item, ok := visual.RedditImageFromUnsupportedURL(output)
 	if !ok {
-		t.Fatal("redditImageFromUnsupportedURL() found no image")
+		t.Fatal("RedditImageFromUnsupportedURL() found no image")
 	}
 	if item.Type != "image" || item.URL != "https://preview.redd.it/image.jpeg?width=1080" {
-		t.Errorf("redditImageFromUnsupportedURL() = %#v", item)
+		t.Errorf("RedditImageFromUnsupportedURL() = %#v", item)
 	}
 }
 
 func TestRedditImageFromUnsupportedURLRejectsUntrustedHosts(t *testing.T) {
 	output := []byte("ERROR: Unsupported URL: https://www.reddit.com/media?url=https%3A%2F%2Fevil.example%2Fimage.jpeg\n")
-	if _, ok := redditImageFromUnsupportedURL(output); ok {
-		t.Fatal("redditImageFromUnsupportedURL() accepted untrusted media host")
+	if _, ok := visual.RedditImageFromUnsupportedURL(output); ok {
+		t.Fatal("RedditImageFromUnsupportedURL() accepted untrusted media host")
 	}
 }
 
@@ -99,7 +103,7 @@ func TestParseRedditMediaText(t *testing.T) {
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			_, text, err := parseRedditYTDlpMedia([]byte(test.output))
+			_, text, err := visual.ParseRedditYTDlpMedia([]byte(test.output))
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -1,4 +1,4 @@
-package downloader
+package audio
 
 import (
 	"bytes"
@@ -11,6 +11,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"time"
+
+	"deezer-bot/helpers"
 )
 
 const telegramAudioThumbnailMaxSize = 200_000
@@ -18,7 +20,7 @@ const telegramAudioThumbnailMaxSize = 200_000
 func YouTubeAudio(rawURL string) (string, func(), error) {
 	startedAt := time.Now()
 	log.Printf("downloader: YouTube audio download started")
-	cookiesArgs, cleanupCookies, err := ytDlpCookiesArgs()
+	cookiesArgs, cleanupCookies, err := helpers.YtDlpCookiesArgs()
 	if err != nil {
 		return "", func() {}, fmt.Errorf("configure yt-dlp cookies: %w", err)
 	}
@@ -31,7 +33,7 @@ func YouTubeAudio(rawURL string) (string, func(), error) {
 	cleanup := func() { _ = os.RemoveAll(tempDir) }
 	outputPattern := filepath.Join(tempDir, "%(title)s.%(ext)s")
 
-	args := append([]string{"-x", "--audio-format", "mp3", "-o", outputPattern}, ffmpegLocationArgs()...)
+	args := append([]string{"-x", "--audio-format", "mp3", "-o", outputPattern}, helpers.FFmpegLocationArgs()...)
 	args = append(args, cookiesArgs...)
 	args = append(args, rawURL)
 	command := exec.Command("yt-dlp", args...)
@@ -41,13 +43,13 @@ func YouTubeAudio(rawURL string) (string, func(), error) {
 		return "", func() {}, fmt.Errorf("run yt-dlp for audio: %w: %s", err, output)
 	}
 
-	audioPath, err := findFileWithExtension(tempDir, ".mp3")
+	audioPath, err := helpers.FindFileWithExtension(tempDir, ".mp3")
 	if err != nil {
 		cleanup()
 		log.Printf("downloader: YouTube audio file lookup failed after %s: %v", time.Since(startedAt).Round(time.Millisecond), err)
 		return "", func() {}, err
 	}
-	if err := checkFileSize(audioPath); err != nil {
+	if err := helpers.CheckFileSize(audioPath); err != nil {
 		cleanup()
 		log.Printf("downloader: YouTube audio file validation failed after %s: %v", time.Since(startedAt).Round(time.Millisecond), err)
 		return "", func() {}, err

@@ -1,9 +1,11 @@
-package downloader
+package tests
 
 import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"deezer-bot/helpers"
 )
 
 func TestFitVideoToTelegramLimitLeavesSmallFileUnchanged(t *testing.T) {
@@ -12,26 +14,26 @@ func TestFitVideoToTelegramLimitLeavesSmallFileUnchanged(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	got, cleanup, err := fitVideoToTelegramLimit(path)
+	got, cleanup, err := helpers.FitVideoToTelegramLimit(path)
 	if err != nil {
-		t.Fatalf("fitVideoToTelegramLimit() error = %v", err)
+		t.Fatalf("FitVideoToTelegramLimit() error = %v", err)
 	}
 	defer cleanup()
 	if got != path {
-		t.Errorf("fitVideoToTelegramLimit() path = %q, want %q", got, path)
+		t.Errorf("FitVideoToTelegramLimit() path = %q, want %q", got, path)
 	}
 }
 
 func TestTelegramVideoBitrate(t *testing.T) {
-	bitrate, err := telegramVideoBitrate(60)
+	bitrate, err := helpers.TelegramVideoBitrate(60)
 	if err != nil {
-		t.Fatalf("telegramVideoBitrate(60) error = %v", err)
+		t.Fatalf("TelegramVideoBitrate(60) error = %v", err)
 	}
-	if bitrate < telegramVideoMinimumBitrate {
-		t.Errorf("telegramVideoBitrate(60) = %d, want at least %d", bitrate, telegramVideoMinimumBitrate)
+	if bitrate < helpers.TelegramVideoMinimumBitrate {
+		t.Errorf("TelegramVideoBitrate(60) = %d, want at least %d", bitrate, helpers.TelegramVideoMinimumBitrate)
 	}
 
-	if _, err := telegramVideoBitrate(7_000); err == nil {
-		t.Fatal("telegramVideoBitrate(7000) error = nil, want too-long-video error")
+	if _, err := helpers.TelegramVideoBitrate(7_000); err == nil {
+		t.Fatal("TelegramVideoBitrate(7000) error = nil, want too-long-video error")
 	}
 }

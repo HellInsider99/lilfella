@@ -1,4 +1,4 @@
-package downloader
+package helpers
 
 import (
 	"fmt"
@@ -15,11 +15,11 @@ const (
 	telegramFileSizeLimit       = 50_000_000
 	telegramVideoTargetSize     = 49_000_000
 	telegramVideoAudioBitrate   = 96_000
-	telegramVideoMinimumBitrate = 64_000
+	TelegramVideoMinimumBitrate = 64_000
 	telegramVideoEncodeAttempts = 4
 )
 
-func ffmpegLocationArgs() []string {
+func FFmpegLocationArgs() []string {
 	ffmpegPath, err := exec.LookPath("ffmpeg")
 	if err == nil {
 		return []string{"--ffmpeg-location", filepath.Dir(ffmpegPath)}
@@ -37,7 +37,7 @@ func ffmpegLocationArgs() []string {
 	return nil
 }
 
-func checkFileSize(path string) error {
+func CheckFileSize(path string) error {
 	info, err := os.Stat(path)
 	if err != nil {
 		return fmt.Errorf("stat downloaded file: %w", err)
@@ -48,7 +48,7 @@ func checkFileSize(path string) error {
 	return nil
 }
 
-func fitVideoToTelegramLimit(path string) (string, func(), error) {
+func FitVideoToTelegramLimit(path string) (string, func(), error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return "", func() {}, fmt.Errorf("stat downloaded video: %w", err)
@@ -74,7 +74,7 @@ func fitVideoToTelegramLimit(path string) (string, func(), error) {
 	if err != nil || duration <= 0 || math.IsInf(duration, 0) || math.IsNaN(duration) {
 		return "", func() {}, fmt.Errorf("invalid video duration reported by ffprobe: %q", strings.TrimSpace(string(durationOutput)))
 	}
-	videoBitrate, err := telegramVideoBitrate(duration)
+	videoBitrate, err := TelegramVideoBitrate(duration)
 	if err != nil {
 		return "", func() {}, err
 	}
@@ -110,7 +110,7 @@ func fitVideoToTelegramLimit(path string) (string, func(), error) {
 			return compressedPath, cleanup, nil
 		}
 		videoBitrate = int(float64(videoBitrate) * float64(telegramVideoTargetSize) / float64(compressedInfo.Size()) * 0.95)
-		if videoBitrate < telegramVideoMinimumBitrate {
+		if videoBitrate < TelegramVideoMinimumBitrate {
 			break
 		}
 	}
@@ -158,10 +158,10 @@ func VideoThumbnail(path string) (string, func(), error) {
 	return "", func() {}, fmt.Errorf("generated video thumbnail exceeds Telegram's 200 KB limit")
 }
 
-func telegramVideoBitrate(duration float64) (int, error) {
+func TelegramVideoBitrate(duration float64) (int, error) {
 	totalBitrate := float64(telegramVideoTargetSize) * 8 / duration
 	videoBitrate := int((totalBitrate - telegramVideoAudioBitrate) * 0.97)
-	if videoBitrate < telegramVideoMinimumBitrate {
+	if videoBitrate < TelegramVideoMinimumBitrate {
 		return 0, fmt.Errorf("video is too long to fit under Telegram's 50 MB limit at the minimum video bitrate")
 	}
 	return videoBitrate, nil

@@ -1,0 +1,64 @@
+package visual
+
+import (
+	"regexp"
+	"strings"
+
+	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
+)
+
+var (
+	twitterURLPattern   = regexp.MustCompile(`https?://(?:www\.)?(?:x\.com|twitter\.com|vxtwitter\.com)/[^\s]+`)
+	instagramURLPattern = regexp.MustCompile(`https?://(?:(?:www|m)\.)?instagram\.com/(?:reels?|p)/[^\s]+`)
+	redditURLPattern    = regexp.MustCompile(`https?://(?:(?:www|old|new)\.)?reddit\.com/(?:r/[^/\s]+/(?:comments|s|gallery)/[^\s]+)[^\s]*|https?://redd\.it/[A-Za-z0-9]+[^\s]*`)
+	shortsURLPattern    = regexp.MustCompile(`https?://(?:www\.)?(?:youtube\.com/shorts|music\.youtube\.com/shorts)/[^\s?]+`)
+	tiktokURLPattern    = regexp.MustCompile(`https?://(?:(?:www|m)\.)?tiktok\.com/(?:@[^/\s]+/(?:video|photo)/\d+|t/[^/\s]+)[^\s]*|https?://(?:vm|vt)\.tiktok\.com/[^\s]+`)
+)
+
+// FindDownloadableMedia returns the first supported media link in text and its
+// type: "twitter", "instagram", "reddit", "youtube-video" or "tiktok".
+func FindDownloadableMedia(text string) (string, string, bool) {
+	if match := twitterURLPattern.FindString(text); match != "" {
+		return strings.TrimRight(match, ".,!?)]}"), "twitter", true
+	}
+	if match := instagramURLPattern.FindString(text); match != "" {
+		return strings.TrimRight(match, ".,!?)]}"), "instagram", true
+	}
+	if match := redditURLPattern.FindString(text); match != "" {
+		return strings.TrimRight(match, ".,!?)]}"), "reddit", true
+	}
+	if match := shortsURLPattern.FindString(text); match != "" {
+		return strings.TrimRight(match, ".,!?)]}"), "youtube-video", true
+	}
+	if match := tiktokURLPattern.FindString(text); match != "" {
+		return strings.TrimRight(match, ".,!?)]}"), "tiktok", true
+	}
+	return "", "", false
+}
+
+// FindDownloadableMediaInMessage looks for a supported media link in the
+// message text or caption, then in its hidden text links.
+func FindDownloadableMediaInMessage(message *tgbotapi.Message) (string, string, bool) {
+	if message == nil {
+		return "", "", false
+	}
+
+	for _, text := range []string{message.Text, message.Caption} {
+		if mediaURL, mediaType, ok := FindDownloadableMedia(text); ok {
+			return mediaURL, mediaType, true
+		}
+	}
+
+	for _, entities := range [][]tgbotapi.MessageEntity{message.Entities, message.CaptionEntities} {
+		for _, entity := range entities {
+			if entity.Type != "text_link" || entity.URL == "" {
+				continue
+			}
+			if mediaURL, mediaType, ok := FindDownloadableMedia(entity.URL); ok {
+				return mediaURL, mediaType, true
+			}
+		}
+	}
+
+	return "", "", false
+}

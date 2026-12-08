@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strconv"
 
 	"lilfella/helpers"
 
@@ -98,12 +99,32 @@ func setInputMediaCaption(media *tgbotapi.BaseInputMedia, captionHTML string) {
 	media.ParseMode = tgbotapi.ModeHTML
 }
 
-// localVideoMedia builds an InputMediaVideo for a local file, with a generated
-// thumbnail when possible. The caller must call cleanup once the video is sent.
+// probeLocalVideo reads a local video's display size and duration. If ffprobe
+// fails, it logs why and returns zeros, and the video is sent without them.
+func probeLocalVideo(message *tgbotapi.Message, filePath string) helpers.VideoInfo {
+	info, err := helpers.ProbeVideo(filePath)
+	if err != nil {
+		log.Printf("video info unavailable; sending without width and height: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
+	}
+	return info
+}
+
+// setInputMediaVideoInfo sets info's width, height and duration on video.
+// Zero values are left out of the request.
+func setInputMediaVideoInfo(video *tgbotapi.InputMediaVideo, info helpers.VideoInfo) {
+	video.Width = info.Width
+	video.Height = info.Height
+	video.Duration = info.Duration
+}
+
+// localVideoMedia builds an InputMediaVideo for a local file, with its size,
+// duration and a generated thumbnail when possible. The caller must call
+// cleanup once the video is sent.
 func localVideoMedia(message *tgbotapi.Message, filePath, captionHTML string) (tgbotapi.InputMediaVideo, func()) {
 	video := tgbotapi.NewInputMediaVideo(tgbotapi.FilePath(filePath))
 	setInputMediaCaption(&video.BaseInputMedia, captionHTML)
 	video.SupportsStreaming = true
+	setInputMediaVideoInfo(&video, probeLocalVideo(message, filePath))
 
 	thumbnailPath, cleanupThumbnail, err := helpers.VideoThumbnail(filePath)
 	if err != nil {
@@ -157,27 +178,37 @@ func sendAnimationURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, animation
 	return err
 }
 
-// sendLocalVideo sends a local video; captionHTML, if not empty, is sent with
+// sendLocalVideo sends a local video as a reply, with its size, duration and a
+// generated thumbnail when possible; captionHTML, if not empty, is sent with
 // HTML parse mode.
+//
+// The library's VideoConfig has no width or height fields, so the sendVideo
+// request is built here and uploaded with UploadFiles. Without them, Telegram's
+// iOS and macOS apps can show a vertical video squeezed into a square.
 func sendLocalVideo(bot *tgbotapi.BotAPI, message *tgbotapi.Message, filePath, captionHTML string) error {
-	video := tgbotapi.NewVideo(message.Chat.ID, tgbotapi.FilePath(filePath))
+	info := probeLocalVideo(message, filePath)
+	params := tgbotapi.Params{"chat_id": strconv.FormatInt(message.Chat.ID, 10)}
+	params.AddNonZero("reply_to_message_id", message.MessageID)
+	params.AddBool("disable_notification", true)
+	params.AddBool("supports_streaming", true)
+	params.AddNonZero("width", info.Width)
+	params.AddNonZero("height", info.Height)
+	params.AddNonZero("duration", info.Duration)
 	if captionHTML != "" {
-		video.Caption = captionHTML
-		video.ParseMode = tgbotapi.ModeHTML
+		params.AddNonEmpty("caption", captionHTML)
+		params.AddNonEmpty("parse_mode", tgbotapi.ModeHTML)
 	}
-	video.ReplyToMessageID = message.MessageID
-	video.DisableNotification = true
-	video.SupportsStreaming = true
 
+	files := []tgbotapi.RequestFile{{Name: "video", Data: tgbotapi.FilePath(filePath)}}
 	thumbnailPath, cleanupThumbnail, err := helpers.VideoThumbnail(filePath)
 	if err != nil {
 		log.Printf("video thumbnail generation failed; sending without custom thumbnail: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 	} else {
 		defer cleanupThumbnail()
-		video.Thumb = tgbotapi.FilePath(thumbnailPath)
+		files = append(files, tgbotapi.RequestFile{Name: "thumb", Data: tgbotapi.FilePath(thumbnailPath)})
 	}
 
-	_, err = bot.Send(video)
+	_, err = bot.UploadFiles("sendVideo", params, files)
 	return err
 }
 
@@ -284,6 +315,7 @@ func sendMediaFileAlbum(bot *tgbotapi.BotAPI, message *tgbotapi.Message, group [
 		video.Caption = caption
 		video.ParseMode = parseMode
 		video.SupportsStreaming = true
+		setInputMediaVideoInfo(&video, probeLocalVideo(message, item.Path))
 		thumbnailPath, cleanupThumbnail, err := helpers.VideoThumbnail(item.Path)
 		if err != nil {
 			log.Printf("video thumbnail generation failed; sending without custom thumbnail: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)

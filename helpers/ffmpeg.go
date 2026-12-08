@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"math"
@@ -165,4 +166,102 @@ func TelegramVideoBitrate(duration float64) (int, error) {
 		return 0, fmt.Errorf("video is too long to fit under Telegram's 50 MB limit at the minimum video bitrate")
 	}
 	return videoBitrate, nil
+}
+
+// VideoInfo is what Telegram needs to lay out a video before it plays it: the
+// size as displayed (after rotation and pixel aspect ratio) and the duration
+// in whole seconds. Zero means unknown.
+type VideoInfo struct {
+	Width    int
+	Height   int
+	Duration int
+}
+
+// ProbeVideo reads a video's display size and duration with ffprobe. Telegram's
+// iOS and macOS apps size the player from the width and height sent with the
+// video, so without them a vertical video can be squeezed into a square.
+func ProbeVideo(path string) (VideoInfo, error) {
+	ffprobePath, err := exec.LookPath("ffprobe")
+	if err != nil {
+		return VideoInfo{}, fmt.Errorf("find ffprobe for video info: %w", err)
+	}
+	output, err := RunToolStdout(ffprobePath,
+		"-v", "error", "-select_streams", "v:0",
+		"-show_entries", "stream=width,height,sample_aspect_ratio:stream_tags=rotate:stream_side_data=rotation:format=duration",
+		"-of", "json", path)
+	if err != nil {
+		return VideoInfo{}, fmt.Errorf("read video info with ffprobe: %w", err)
+	}
+	return ParseVideoProbe(output)
+}
+
+// ParseVideoProbe turns ffprobe's JSON output (as ProbeVideo requests it) into
+// a VideoInfo. A rotation of 90 or 270 degrees swaps width and height, and a
+// non-square pixel aspect ratio stretches the width, as players do.
+func ParseVideoProbe(data []byte) (VideoInfo, error) {
+	var probe struct {
+		Streams []struct {
+			Width             int    `json:"width"`
+			Height            int    `json:"height"`
+			SampleAspectRatio string `json:"sample_aspect_ratio"`
+			Tags              struct {
+				Rotate string `json:"rotate"`
+			} `json:"tags"`
+			SideDataList []struct {
+				Rotation *float64 `json:"rotation"`
+			} `json:"side_data_list"`
+		} `json:"streams"`
+		Format struct {
+			Duration string `json:"duration"`
+		} `json:"format"`
+	}
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return VideoInfo{}, fmt.Errorf("parse ffprobe output: %w", err)
+	}
+	if len(probe.Streams) == 0 {
+		return VideoInfo{}, fmt.Errorf("ffprobe found no video stream")
+	}
+	stream := probe.Streams[0]
+	if stream.Width <= 0 || stream.Height <= 0 {
+		return VideoInfo{}, fmt.Errorf("ffprobe reported invalid video size %dx%d", stream.Width, stream.Height)
+	}
+
+	width, height := stream.Width, stream.Height
+	if num, den, ok := parseRatio(stream.SampleAspectRatio); ok && num != den {
+		width = int(math.Round(float64(width) * float64(num) / float64(den)))
+	}
+
+	rotation := 0.0
+	for _, sideData := range stream.SideDataList {
+		if sideData.Rotation != nil {
+			rotation = *sideData.Rotation
+			break
+		}
+	}
+	if rotation == 0 && stream.Tags.Rotate != "" {
+		rotation, _ = strconv.ParseFloat(stream.Tags.Rotate, 64)
+	}
+	if quarterTurns := int(math.Round(rotation/90)) % 2; quarterTurns != 0 {
+		width, height = height, width
+	}
+
+	info := VideoInfo{Width: width, Height: height}
+	if duration, err := strconv.ParseFloat(probe.Format.Duration, 64); err == nil && duration > 0 && !math.IsInf(duration, 0) {
+		info.Duration = max(1, int(math.Round(duration)))
+	}
+	return info, nil
+}
+
+// parseRatio parses "num:den" with both parts positive.
+func parseRatio(ratio string) (int, int, bool) {
+	numText, denText, found := strings.Cut(ratio, ":")
+	if !found {
+		return 0, 0, false
+	}
+	num, numErr := strconv.Atoi(numText)
+	den, denErr := strconv.Atoi(denText)
+	if numErr != nil || denErr != nil || num <= 0 || den <= 0 {
+		return 0, 0, false
+	}
+	return num, den, true
 }

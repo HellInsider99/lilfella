@@ -18,6 +18,12 @@ const (
 	telegramVideoAudioBitrate   = 96_000
 	TelegramVideoMinimumBitrate = 64_000
 	telegramVideoEncodeAttempts = 4
+
+	// telegramVideoScaleFilter fits the video in 1920x1920, keeping its aspect
+	// ratio and never upscaling, with even sides as yuv420p needs. Together with
+	// 8-bit yuv420p and the High profile, it gives H.264 that every Telegram app
+	// can decode: 10-bit (High 10) or 4K output plays on iOS but not on macOS.
+	telegramVideoScaleFilter = "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
 )
 
 func FFmpegLocationArgs() []string {
@@ -90,7 +96,9 @@ func FitVideoToTelegramLimit(path string) (string, func(), error) {
 	for attempt := 0; attempt < telegramVideoEncodeAttempts; attempt++ {
 		output, err := RunTool(ffmpegPath,
 			"-hide_banner", "-loglevel", "error", "-y", "-i", path,
+			"-vf", telegramVideoScaleFilter,
 			"-c:v", "libx264", "-preset", "veryfast",
+			"-pix_fmt", "yuv420p", "-profile:v", "high",
 			"-b:v", strconv.Itoa(videoBitrate),
 			"-maxrate", strconv.Itoa(videoBitrate),
 			"-bufsize", strconv.Itoa(videoBitrate*2),

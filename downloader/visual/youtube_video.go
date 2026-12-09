@@ -10,6 +10,9 @@ import (
 	"lilfella/helpers"
 )
 
+// youTubeVideoFormat is yt-dlp's format choice for YouTube videos.
+const youTubeVideoFormat = "bestvideo[ext=mp4][vcodec^=avc1]+bestaudio[ext=m4a]/bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best"
+
 // YouTubeVideo downloads a YouTube video (Shorts) with yt-dlp and returns its
 // path and title ("" if unavailable).
 func YouTubeVideo(rawURL string) (string, string, func(), error) {
@@ -28,7 +31,9 @@ func YouTubeVideo(rawURL string) (string, string, func(), error) {
 	cleanup := func() { _ = os.RemoveAll(tempDir) }
 	outputPattern := filepath.Join(tempDir, "%(id)s.%(ext)s")
 
-	args := append([]string{"-f", "bestvideo[ext=mp4]+bestaudio[ext=m4a]/best[ext=mp4]/best", "-o", outputPattern, "--write-info-json"}, helpers.FFmpegLocationArgs()...)
+	// H.264 (avc1) comes first: YouTube's best mp4 is often AV1 or 10-bit HDR,
+	// which Telegram's macOS app can't play. YouTube's H.264 goes up to 1080p.
+	args := append([]string{"-f", youTubeVideoFormat, "-o", outputPattern, "--write-info-json"}, helpers.FFmpegLocationArgs()...)
 	args = append(args, cookiesArgs...)
 	args = append(args, rawURL)
 	if output, err := helpers.RunTool("yt-dlp", args...); err != nil {

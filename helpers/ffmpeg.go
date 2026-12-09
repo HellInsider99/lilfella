@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"encoding/json"
 	"fmt"
 	"log"
 	"math"
@@ -17,6 +18,12 @@ const (
 	telegramVideoAudioBitrate   = 96_000
 	TelegramVideoMinimumBitrate = 64_000
 	telegramVideoEncodeAttempts = 4
+
+	// telegramVideoScaleFilter fits the video in 1920x1920, keeping its aspect
+	// ratio and never upscaling, with even sides as yuv420p needs. Together with
+	// 8-bit yuv420p and the High profile, it gives H.264 that every Telegram app
+	// can decode: 10-bit (High 10) or 4K output plays on iOS but not on macOS.
+	telegramVideoScaleFilter = "scale=w='min(1920,iw)':h='min(1920,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2"
 )
 
 func FFmpegLocationArgs() []string {
@@ -89,7 +96,9 @@ func FitVideoToTelegramLimit(path string) (string, func(), error) {
 	for attempt := 0; attempt < telegramVideoEncodeAttempts; attempt++ {
 		output, err := RunTool(ffmpegPath,
 			"-hide_banner", "-loglevel", "error", "-y", "-i", path,
+			"-vf", telegramVideoScaleFilter,
 			"-c:v", "libx264", "-preset", "veryfast",
+			"-pix_fmt", "yuv420p", "-profile:v", "high",
 			"-b:v", strconv.Itoa(videoBitrate),
 			"-maxrate", strconv.Itoa(videoBitrate),
 			"-bufsize", strconv.Itoa(videoBitrate*2),
@@ -165,4 +174,174 @@ func TelegramVideoBitrate(duration float64) (int, error) {
 		return 0, fmt.Errorf("video is too long to fit under Telegram's 50 MB limit at the minimum video bitrate")
 	}
 	return videoBitrate, nil
+}
+
+// VideoInfo is what Telegram needs to lay out a video before it plays it: the
+// size as displayed (after rotation and pixel aspect ratio) and the duration
+// in whole seconds. Zero means unknown.
+type VideoInfo struct {
+	Width    int
+	Height   int
+	Duration int
+}
+
+// ProbeVideo reads a video's display size and duration with ffprobe. Telegram's
+// iOS and macOS apps size the player from the width and height sent with the
+// video, so without them a vertical video can be squeezed into a square.
+func ProbeVideo(path string) (VideoInfo, error) {
+	ffprobePath, err := exec.LookPath("ffprobe")
+	if err != nil {
+		return VideoInfo{}, fmt.Errorf("find ffprobe for video info: %w", err)
+	}
+	output, err := RunToolStdout(ffprobePath,
+		"-v", "error", "-select_streams", "v:0",
+		"-show_entries", "stream=width,height,sample_aspect_ratio:stream_tags=rotate:stream_side_data=rotation:format=duration",
+		"-of", "json", path)
+	if err != nil {
+		return VideoInfo{}, fmt.Errorf("read video info with ffprobe: %w", err)
+	}
+	return ParseVideoProbe(output)
+}
+
+// ParseVideoProbe turns ffprobe's JSON output (as ProbeVideo requests it) into
+// a VideoInfo. A rotation of 90 or 270 degrees swaps width and height, and a
+// non-square pixel aspect ratio stretches the width, as players do.
+func ParseVideoProbe(data []byte) (VideoInfo, error) {
+	var probe struct {
+		Streams []struct {
+			Width             int    `json:"width"`
+			Height            int    `json:"height"`
+			SampleAspectRatio string `json:"sample_aspect_ratio"`
+			Tags              struct {
+				Rotate string `json:"rotate"`
+			} `json:"tags"`
+			SideDataList []struct {
+				Rotation *float64 `json:"rotation"`
+			} `json:"side_data_list"`
+		} `json:"streams"`
+		Format struct {
+			Duration string `json:"duration"`
+		} `json:"format"`
+	}
+	if err := json.Unmarshal(data, &probe); err != nil {
+		return VideoInfo{}, fmt.Errorf("parse ffprobe output: %w", err)
+	}
+	if len(probe.Streams) == 0 {
+		return VideoInfo{}, fmt.Errorf("ffprobe found no video stream")
+	}
+	stream := probe.Streams[0]
+	if stream.Width <= 0 || stream.Height <= 0 {
+		return VideoInfo{}, fmt.Errorf("ffprobe reported invalid video size %dx%d", stream.Width, stream.Height)
+	}
+
+	width, height := stream.Width, stream.Height
+	if num, den, ok := parseRatio(stream.SampleAspectRatio); ok && num != den {
+		width = int(math.Round(float64(width) * float64(num) / float64(den)))
+	}
+
+	rotation := 0.0
+	for _, sideData := range stream.SideDataList {
+		if sideData.Rotation != nil {
+			rotation = *sideData.Rotation
+			break
+		}
+	}
+	if rotation == 0 && stream.Tags.Rotate != "" {
+		rotation, _ = strconv.ParseFloat(stream.Tags.Rotate, 64)
+	}
+	if quarterTurns := int(math.Round(rotation/90)) % 2; quarterTurns != 0 {
+		width, height = height, width
+	}
+
+	info := VideoInfo{Width: width, Height: height}
+	if duration, err := strconv.ParseFloat(probe.Format.Duration, 64); err == nil && duration > 0 && !math.IsInf(duration, 0) {
+		info.Duration = max(1, int(math.Round(duration)))
+	}
+	return info, nil
+}
+
+// parseRatio parses "num:den" with both parts positive.
+func parseRatio(ratio string) (int, int, bool) {
+	numText, denText, found := strings.Cut(ratio, ":")
+	if !found {
+		return 0, 0, false
+	}
+	num, numErr := strconv.Atoi(numText)
+	den, denErr := strconv.Atoi(denText)
+	if numErr != nil || denErr != nil || num <= 0 || den <= 0 {
+		return 0, 0, false
+	}
+	return num, den, true
+}
+
+// squareCoverCrop cuts the largest centred square from a picture's 16:9 area.
+// YouTube's 4:3 thumbnails (hqdefault) letterbox a 16:9 frame, and a YouTube
+// Music track's frame has the square album art in its middle, so this keeps
+// the album art and drops the bars.
+const squareCoverCrop = "crop=w='min(min(iw,ih),iw*9/16)':h='min(min(iw,ih),iw*9/16)'"
+
+// SquareCover writes a square JPEG cover cut from source, at most maxSide
+// pixels wide (never upscaled). If maxBytes is above zero, it lowers the JPEG
+// quality until the file fits, and fails if it never does.
+func SquareCover(source, dest string, maxSide int, maxBytes int64) error {
+	ffmpegPath, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return fmt.Errorf("find ffmpeg for cover: %w", err)
+	}
+	filter := fmt.Sprintf("%s,scale=w='min(%d,iw)':h='min(%d,ih)'", squareCoverCrop, maxSide, maxSide)
+	for _, quality := range []string{"2", "5", "10", "15"} {
+		output, err := RunTool(ffmpegPath,
+			"-hide_banner", "-loglevel", "error", "-y", "-i", source,
+			"-frames:v", "1", "-vf", filter,
+			"-q:v", quality, "-update", "1", dest)
+		if err != nil {
+			return fmt.Errorf("make square cover: %w: %s", err, strings.TrimSpace(string(output)))
+		}
+		info, err := os.Stat(dest)
+		if err != nil {
+			return fmt.Errorf("stat square cover: %w", err)
+		}
+		if maxBytes <= 0 || info.Size() <= maxBytes {
+			return nil
+		}
+	}
+	return fmt.Errorf("square cover exceeds %d bytes", maxBytes)
+}
+
+// EmbedAudioCover writes artist and title tags, and coverPath (if not empty)
+// as the front cover, into the mp3 at audioPath, replacing the file. Music
+// players, and Telegram apps that read the file's own tags, then show them.
+func EmbedAudioCover(audioPath, coverPath, artist, title string) error {
+	ffmpegPath, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return fmt.Errorf("find ffmpeg for audio tags: %w", err)
+	}
+	taggedPath := strings.TrimSuffix(audioPath, filepath.Ext(audioPath)) + ".tagged.mp3"
+
+	args := []string{"-hide_banner", "-loglevel", "error", "-y", "-i", audioPath}
+	if coverPath != "" {
+		args = append(args, "-i", coverPath, "-map", "0:a", "-map", "1:v",
+			"-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)",
+			"-disposition:v", "attached_pic")
+	} else {
+		args = append(args, "-map", "0:a")
+	}
+	args = append(args, "-c", "copy", "-id3v2_version", "3")
+	if artist != "" {
+		args = append(args, "-metadata", "artist="+artist)
+	}
+	if title != "" {
+		args = append(args, "-metadata", "title="+title)
+	}
+	args = append(args, taggedPath)
+
+	if output, err := RunTool(ffmpegPath, args...); err != nil {
+		_ = os.Remove(taggedPath)
+		return fmt.Errorf("embed audio cover and tags: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+	if err := os.Rename(taggedPath, audioPath); err != nil {
+		_ = os.Remove(taggedPath)
+		return fmt.Errorf("replace audio with tagged copy: %w", err)
+	}
+	return nil
 }

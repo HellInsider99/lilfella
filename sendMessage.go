@@ -15,7 +15,15 @@ import (
 // refuses the edit, it sends the media as a new message with send and then
 // deletes the status message, so the media is never lost.
 func deliverToStatus(bot *tgbotapi.BotAPI, chatID int64, statusID int, media interface{}, send func() error) error {
-	err := editStatusMedia(bot, chatID, statusID, media)
+	return deliverByEdit(bot, chatID, statusID, func() error {
+		return editStatusMedia(bot, chatID, statusID, media)
+	}, send)
+}
+
+// deliverByEdit is deliverToStatus with the edit given as a function, for
+// media the library can't edit in correctly.
+func deliverByEdit(bot *tgbotapi.BotAPI, chatID int64, statusID int, edit, send func() error) error {
+	err := edit()
 	if err == nil {
 		log.Printf("status message edited into media: chat_id=%d status_message_id=%d", chatID, statusID)
 		return nil

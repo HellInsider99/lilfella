@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"lilfella/downloader/audio"
+	"lilfella/helpers"
 
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )
@@ -133,6 +134,20 @@ func sendYouTubeAudio(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID 
 	title = strings.TrimSpace(title)
 	artist = strings.TrimSpace(artist)
 
+	thumbnailPath, embedPath := "", ""
+	videoID, err := audio.ExtractYouTubeVideoID(youtubeURL)
+	if err != nil {
+		log.Printf("YouTube audio cover skipped: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
+	} else if cover, cleanupCover, coverErr := audio.YouTubeAudioCover(videoID); coverErr != nil {
+		log.Printf("YouTube audio cover unavailable; sending without it: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, coverErr)
+	} else {
+		defer cleanupCover()
+		thumbnailPath, embedPath = cover.ThumbnailPath, cover.EmbedPath
+	}
+	if err := helpers.EmbedAudioCover(filePath, embedPath, artist, title); err != nil {
+		log.Printf("YouTube audio tags not embedded; sending the file as downloaded: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
+	}
+
 	audioMessage := tgbotapi.NewAudio(message.Chat.ID, tgbotapi.FilePath(filePath))
 	audioMessage.ReplyToMessageID = message.MessageID
 	audioMessage.DisableNotification = true
@@ -140,25 +155,14 @@ func sendYouTubeAudio(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID 
 	audioMessage.ParseMode = tgbotapi.ModeHTML
 	audioMessage.Title = title
 	audioMessage.Performer = artist
-
-	audioMedia := tgbotapi.NewInputMediaAudio(tgbotapi.FilePath(filePath))
-	setInputMediaCaption(&audioMedia.BaseInputMedia, caption)
-	audioMedia.Title = title
-	audioMedia.Performer = artist
-
-	videoID, err := audio.ExtractYouTubeVideoID(youtubeURL)
-	if err != nil {
-		log.Printf("YouTube audio thumbnail skipped: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
-	} else if thumbnailPath, cleanupThumbnail, thumbnailErr := audio.YouTubeAudioThumbnail(videoID); thumbnailErr != nil {
-		log.Printf("YouTube audio thumbnail unavailable; sending without it: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, thumbnailErr)
-	} else {
-		defer cleanupThumbnail()
+	if thumbnailPath != "" {
 		audioMessage.Thumb = tgbotapi.FilePath(thumbnailPath)
-		audioMedia.Thumb = tgbotapi.FilePath(thumbnailPath)
 	}
 
 	log.Printf("YouTube audio upload started: chat_id=%d message_id=%d", message.Chat.ID, message.MessageID)
-	err = deliverToStatus(bot, message.Chat.ID, statusID, audioMedia, func() error {
+	err = deliverByEdit(bot, message.Chat.ID, statusID, func() error {
+		return editStatusAudio(bot, message.Chat.ID, statusID, filePath, thumbnailPath, caption, title, artist)
+	}, func() error {
 		_, err := bot.Send(audioMessage)
 		return err
 	})

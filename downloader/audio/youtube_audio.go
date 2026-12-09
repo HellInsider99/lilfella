@@ -1,9 +1,7 @@
 package audio
 
 import (
-	"bytes"
 	"fmt"
-	"image/jpeg"
 	"io"
 	"log"
 	"net/http"
@@ -14,7 +12,16 @@ import (
 	"lilfella/helpers"
 )
 
-const telegramAudioThumbnailMaxSize = 200_000
+const (
+	// telegramAudioThumbnailMaxSize and telegramThumbnailMaxSide are Telegram's
+	// thumbnail limits.
+	telegramAudioThumbnailMaxSize = 200_000
+	telegramThumbnailMaxSide      = 320
+	// audioCoverEmbedSide is the largest side of the cover embedded in the mp3.
+	audioCoverEmbedSide = 720
+	// youTubeThumbnailMaxBytes caps a downloaded YouTube thumbnail.
+	youTubeThumbnailMaxBytes = 5_000_000
+)
 
 func YouTubeAudio(rawURL string) (string, func(), error) {
 	startedAt := time.Now()
@@ -62,47 +69,73 @@ func YouTubeAudio(rawURL string) (string, func(), error) {
 	return audioPath, cleanup, nil
 }
 
-func YouTubeAudioThumbnail(videoID string) (string, func(), error) {
+// youTubeThumbnailNames are YouTube's thumbnail files, largest first. Not every
+// video has maxresdefault, so the next one is tried when it's missing.
+var youTubeThumbnailNames = []string{"maxresdefault.jpg", "hqdefault.jpg", "mqdefault.jpg"}
+
+// AudioCover holds the two square covers made for a track.
+type AudioCover struct {
+	// EmbedPath is the larger cover, to embed in the mp3.
+	EmbedPath string
+	// ThumbnailPath fits Telegram's thumbnail limits: 320x320 and 200 KB.
+	ThumbnailPath string
+}
+
+// YouTubeAudioCover downloads the largest thumbnail YouTube has for videoID and
+// cuts square covers from it. The caller must call cleanup once they're used.
+func YouTubeAudioCover(videoID string) (AudioCover, func(), error) {
+	tempDir, err := os.MkdirTemp("", "lilfella-audio-cover-")
+	if err != nil {
+		return AudioCover{}, func() {}, fmt.Errorf("create audio cover temp directory: %w", err)
+	}
+	cleanup := func() { _ = os.RemoveAll(tempDir) }
+
+	sourcePath := filepath.Join(tempDir, "source.jpg")
+	if err := downloadYouTubeThumbnail(videoID, sourcePath); err != nil {
+		cleanup()
+		return AudioCover{}, func() {}, err
+	}
+	cover := AudioCover{
+		EmbedPath:     filepath.Join(tempDir, "cover.jpg"),
+		ThumbnailPath: filepath.Join(tempDir, "thumbnail.jpg"),
+	}
+	if err := helpers.SquareCover(sourcePath, cover.EmbedPath, audioCoverEmbedSide, 0); err != nil {
+		cleanup()
+		return AudioCover{}, func() {}, err
+	}
+	if err := helpers.SquareCover(sourcePath, cover.ThumbnailPath, telegramThumbnailMaxSide, telegramAudioThumbnailMaxSize); err != nil {
+		cleanup()
+		return AudioCover{}, func() {}, err
+	}
+	return cover, cleanup, nil
+}
+
+// downloadYouTubeThumbnail saves the first thumbnail in youTubeThumbnailNames
+// that YouTube has for videoID to path.
+func downloadYouTubeThumbnail(videoID, path string) error {
 	client := &http.Client{Timeout: 15 * time.Second}
-	thumbnailURL := "https://img.youtube.com/vi/" + videoID + "/mqdefault.jpg"
-	response, err := client.Get(thumbnailURL)
-	if err != nil {
-		return "", func() {}, fmt.Errorf("request YouTube audio thumbnail: %w", err)
+	var lastErr error
+	for _, name := range youTubeThumbnailNames {
+		response, err := client.Get("https://img.youtube.com/vi/" + videoID + "/" + name)
+		if err != nil {
+			lastErr = fmt.Errorf("request YouTube thumbnail %s: %w", name, err)
+			continue
+		}
+		if response.StatusCode != http.StatusOK {
+			response.Body.Close()
+			lastErr = fmt.Errorf("YouTube thumbnail %s returned %s", name, response.Status)
+			continue
+		}
+		data, err := io.ReadAll(io.LimitReader(response.Body, youTubeThumbnailMaxBytes))
+		response.Body.Close()
+		if err != nil {
+			lastErr = fmt.Errorf("read YouTube thumbnail %s: %w", name, err)
+			continue
+		}
+		if err := os.WriteFile(path, data, 0600); err != nil {
+			return fmt.Errorf("save YouTube thumbnail: %w", err)
+		}
+		return nil
 	}
-	defer response.Body.Close()
-	if response.StatusCode != http.StatusOK {
-		return "", func() {}, fmt.Errorf("YouTube audio thumbnail returned %s", response.Status)
-	}
-
-	imageData, err := io.ReadAll(io.LimitReader(response.Body, telegramAudioThumbnailMaxSize+1))
-	if err != nil {
-		return "", func() {}, fmt.Errorf("read YouTube audio thumbnail: %w", err)
-	}
-	if len(imageData) > telegramAudioThumbnailMaxSize {
-		return "", func() {}, fmt.Errorf("YouTube audio thumbnail exceeds Telegram's 200 KB limit")
-	}
-	config, err := jpeg.DecodeConfig(bytes.NewReader(imageData))
-	if err != nil {
-		return "", func() {}, fmt.Errorf("decode YouTube audio thumbnail: %w", err)
-	}
-	if config.Width > 320 || config.Height > 320 {
-		return "", func() {}, fmt.Errorf("YouTube audio thumbnail dimensions exceed Telegram's 320x320 limit")
-	}
-
-	thumbnailFile, err := os.CreateTemp("", "lilfella-audio-thumbnail-*.jpg")
-	if err != nil {
-		return "", func() {}, fmt.Errorf("create YouTube audio thumbnail file: %w", err)
-	}
-	thumbnailPath := thumbnailFile.Name()
-	cleanup := func() { _ = os.Remove(thumbnailPath) }
-	if _, err := thumbnailFile.Write(imageData); err != nil {
-		_ = thumbnailFile.Close()
-		cleanup()
-		return "", func() {}, fmt.Errorf("write YouTube audio thumbnail: %w", err)
-	}
-	if err := thumbnailFile.Close(); err != nil {
-		cleanup()
-		return "", func() {}, fmt.Errorf("close YouTube audio thumbnail: %w", err)
-	}
-	return thumbnailPath, cleanup, nil
+	return lastErr
 }

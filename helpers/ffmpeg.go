@@ -273,3 +273,75 @@ func parseRatio(ratio string) (int, int, bool) {
 	}
 	return num, den, true
 }
+
+// squareCoverCrop cuts the largest centred square from a picture's 16:9 area.
+// YouTube's 4:3 thumbnails (hqdefault) letterbox a 16:9 frame, and a YouTube
+// Music track's frame has the square album art in its middle, so this keeps
+// the album art and drops the bars.
+const squareCoverCrop = "crop=w='min(min(iw,ih),iw*9/16)':h='min(min(iw,ih),iw*9/16)'"
+
+// SquareCover writes a square JPEG cover cut from source, at most maxSide
+// pixels wide (never upscaled). If maxBytes is above zero, it lowers the JPEG
+// quality until the file fits, and fails if it never does.
+func SquareCover(source, dest string, maxSide int, maxBytes int64) error {
+	ffmpegPath, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return fmt.Errorf("find ffmpeg for cover: %w", err)
+	}
+	filter := fmt.Sprintf("%s,scale=w='min(%d,iw)':h='min(%d,ih)'", squareCoverCrop, maxSide, maxSide)
+	for _, quality := range []string{"2", "5", "10", "15"} {
+		output, err := RunTool(ffmpegPath,
+			"-hide_banner", "-loglevel", "error", "-y", "-i", source,
+			"-frames:v", "1", "-vf", filter,
+			"-q:v", quality, "-update", "1", dest)
+		if err != nil {
+			return fmt.Errorf("make square cover: %w: %s", err, strings.TrimSpace(string(output)))
+		}
+		info, err := os.Stat(dest)
+		if err != nil {
+			return fmt.Errorf("stat square cover: %w", err)
+		}
+		if maxBytes <= 0 || info.Size() <= maxBytes {
+			return nil
+		}
+	}
+	return fmt.Errorf("square cover exceeds %d bytes", maxBytes)
+}
+
+// EmbedAudioCover writes artist and title tags, and coverPath (if not empty)
+// as the front cover, into the mp3 at audioPath, replacing the file. Music
+// players, and Telegram apps that read the file's own tags, then show them.
+func EmbedAudioCover(audioPath, coverPath, artist, title string) error {
+	ffmpegPath, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return fmt.Errorf("find ffmpeg for audio tags: %w", err)
+	}
+	taggedPath := strings.TrimSuffix(audioPath, filepath.Ext(audioPath)) + ".tagged.mp3"
+
+	args := []string{"-hide_banner", "-loglevel", "error", "-y", "-i", audioPath}
+	if coverPath != "" {
+		args = append(args, "-i", coverPath, "-map", "0:a", "-map", "1:v",
+			"-metadata:s:v", "title=Album cover", "-metadata:s:v", "comment=Cover (front)",
+			"-disposition:v", "attached_pic")
+	} else {
+		args = append(args, "-map", "0:a")
+	}
+	args = append(args, "-c", "copy", "-id3v2_version", "3")
+	if artist != "" {
+		args = append(args, "-metadata", "artist="+artist)
+	}
+	if title != "" {
+		args = append(args, "-metadata", "title="+title)
+	}
+	args = append(args, taggedPath)
+
+	if output, err := RunTool(ffmpegPath, args...); err != nil {
+		_ = os.Remove(taggedPath)
+		return fmt.Errorf("embed audio cover and tags: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+	if err := os.Rename(taggedPath, audioPath); err != nil {
+		_ = os.Remove(taggedPath)
+		return fmt.Errorf("replace audio with tagged copy: %w", err)
+	}
+	return nil
+}

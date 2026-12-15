@@ -9,6 +9,7 @@ import (
 
 var (
 	twitterURLPattern   = regexp.MustCompile(`https?://(?:www\.)?(?:x\.com|twitter\.com|vxtwitter\.com)/[^\s]+`)
+	blueskyURLPattern   = regexp.MustCompile(`https?://(?:www\.)?bsky\.app/profile/[^/\s]+/post/[A-Za-z0-9]+`)
 	instagramURLPattern = regexp.MustCompile(`https?://(?:(?:www|m)\.)?instagram\.com/(?:reels?|p)/[^\s]+`)
 	redditURLPattern    = regexp.MustCompile(`https?://(?:(?:www|old|new)\.)?reddit\.com/(?:r/[^/\s]+/(?:comments|s|gallery)/[^\s]+)[^\s]*|https?://redd\.it/[A-Za-z0-9]+[^\s]*`)
 	shortsURLPattern    = regexp.MustCompile(`https?://(?:www\.)?(?:youtube\.com/shorts|music\.youtube\.com/shorts)/[^\s?]+`)
@@ -18,6 +19,7 @@ var (
 // Link types returned by FindDownloadableMedia.
 const (
 	LinkTwitter       = "twitter"
+	LinkBluesky       = "bluesky"
 	LinkInstagram     = "instagram"
 	LinkReddit        = "reddit"
 	LinkYouTubeShorts = "youtube-video"
@@ -29,6 +31,9 @@ const (
 func FindDownloadableMedia(text string) (string, string, bool) {
 	if match := twitterURLPattern.FindString(text); match != "" {
 		return strings.TrimRight(match, ".,!?)]}"), LinkTwitter, true
+	}
+	if match := blueskyURLPattern.FindString(text); match != "" {
+		return match, LinkBluesky, true
 	}
 	if match := instagramURLPattern.FindString(text); match != "" {
 		return strings.TrimRight(match, ".,!?)]}"), LinkInstagram, true

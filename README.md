@@ -1,6 +1,6 @@
 # Lilfella
 
-A Telegram bot that matches tracks across Spotify, Deezer, YouTube Music, and Apple Music. It can also download media from supported X/Twitter, Instagram, Reddit, YouTube Shorts, and TikTok links, including photo posts and carousels (sent as albums of up to 10, in post order). The Docker image includes yt-dlp, gallery-dl and ffmpeg.
+A Telegram bot that matches tracks across Spotify, Deezer, YouTube Music, and Apple Music. It can also download media from supported X/Twitter, Bluesky, Instagram, Reddit, YouTube Shorts, and TikTok links, including photo posts and carousels (sent as albums of up to 10, in post order). The Docker image includes yt-dlp, gallery-dl and ffmpeg.
 
 ## Run with Docker Compose
 
@@ -65,8 +65,7 @@ If this happens too often, raise the tolerance for YouTube only (`durationTolera
 
 Several parts of the code are near-copies of each other. A change to one copy must be repeated in the others:
 
-- **Twitter and Reddit posts with several items** (`handleTwitterMedia` and `handleRedditMedia` in `media.go`) each have their own copy of the code that sends photos as albums and videos one by one, in post order.
-- **`TwitterMediaItem` and `RedditMediaItem`** (`downloader/visual/`) are the same `{URL, Type}` struct under two names.
+- **`TwitterMediaItem`, `RedditMediaItem` and `BlueskyMediaItem`** (`downloader/visual/`) are the same `{URL, Type}` struct under three names. `media.go` converts each to `urlMediaItem` and sends them all with `sendURLMediaPost`.
 - **yt-dlp video downloads** in TikTok, Reddit, Instagram and YouTube Shorts (`downloader/visual/`) repeat the same steps: create a temp folder, run yt-dlp, find the `.mp4`, shrink it to fit Telegram's 50 MB limit.
 - **Track matching** (`downloader/audio/`): `FindBestMatchForSource` and `FindBestAppleMusicMatchForSource` differ only in the allowed duration difference (10 s and 15 s). The duration-difference calculation is written out five times across `matching.go` and `applemusic.go`.
 

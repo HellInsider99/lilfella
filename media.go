@@ -77,8 +77,9 @@ type urlMediaPost struct {
 }
 
 // sendURLMediaPost sends a post's media in post order, consecutive photos as
-// albums, with the post text as the caption of the first message. A post with
-// text but no media is shown as the text alone.
+// albums. The post text is the caption of the first message, shown above the
+// media as these sites show it. A post with text but no media is shown as the
+// text alone.
 func sendURLMediaPost(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, post urlMediaPost) {
 	captionHTML := helpers.MediaCaption(post.text)
 	if len(post.items) == 0 {
@@ -94,15 +95,16 @@ func sendURLMediaPost(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID 
 
 	if len(post.items) == 1 {
 		item := post.items[0]
+		caption := captionAbove(captionHTML)
 		var err error
 		switch item.Type {
 		case helpers.MediaImage:
-			err = deliverPhotoURL(bot, message, statusID, item.URL, captionHTML)
+			err = deliverPhotoURL(bot, message, statusID, item.URL, caption)
 		case helpers.MediaGIF:
-			err = deliverAnimationURL(bot, message, statusID, item.URL, captionHTML)
+			err = deliverAnimationURL(bot, message, statusID, item.URL, caption)
 		case helpers.MediaVideo:
 			if post.downloadVideo == nil {
-				err = deliverVideoURL(bot, message, statusID, item.URL, captionHTML)
+				err = deliverVideoURL(bot, message, statusID, item.URL, caption)
 				break
 			}
 			filePath, cleanup, downloadErr := post.downloadVideo(item)
@@ -111,7 +113,7 @@ func sendURLMediaPost(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID 
 				failMediaStatus(bot, message, statusID)
 				return
 			}
-			err = deliverLocalVideo(bot, message, statusID, filePath, captionHTML)
+			err = deliverLocalVideo(bot, message, statusID, filePath, caption)
 			cleanup()
 		default:
 			err = fmt.Errorf("unsupported %s media type %q", post.platform, item.Type)
@@ -125,14 +127,15 @@ func sendURLMediaPost(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID 
 		return
 	}
 
-	caption := helpers.NewCaptionOnce(captionHTML)
+	firstCaption := helpers.NewCaptionOnce(captionHTML)
+	nextCaption := func() mediaCaption { return captionAbove(firstCaption.Take()) }
 	// Consecutive photos are collected and sent as albums, keeping post order.
 	var pendingPhotos []string
 	flushPhotos := func() bool {
 		if len(pendingPhotos) == 0 {
 			return true
 		}
-		err := sendPhotoURLs(bot, message, pendingPhotos, caption.Take())
+		err := sendPhotoURLs(bot, message, pendingPhotos, nextCaption())
 		pendingPhotos = nil
 		if err != nil {
 			log.Printf("%s photo send failed: chat_id=%d message_id=%d: %v", post.platform, message.Chat.ID, message.MessageID, err)
@@ -152,10 +155,10 @@ func sendURLMediaPost(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID 
 		var err error
 		switch item.Type {
 		case helpers.MediaGIF:
-			err = sendAnimationURL(bot, message, item.URL, caption.Take())
+			err = sendAnimationURL(bot, message, item.URL, nextCaption())
 		case helpers.MediaVideo:
 			if post.downloadVideo == nil {
-				err = sendVideoURL(bot, message, item.URL, caption.Take())
+				err = sendVideoURL(bot, message, item.URL, nextCaption())
 				break
 			}
 			filePath, cleanup, downloadErr := post.downloadVideo(item)
@@ -164,7 +167,7 @@ func sendURLMediaPost(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID 
 				failMediaStatus(bot, message, statusID)
 				return
 			}
-			err = sendLocalVideo(bot, message, filePath, caption.Take())
+			err = sendLocalVideo(bot, message, filePath, nextCaption())
 			cleanup()
 		default:
 			err = fmt.Errorf("unsupported %s media type %q (url %q)", post.platform, item.Type, item.URL)
@@ -230,7 +233,7 @@ func handleInstagramMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statu
 		return
 	}
 	defer cleanup()
-	if err := deliverMediaFiles(bot, message, statusID, post.Items, helpers.MediaCaption(post.Description)); err != nil {
+	if err := deliverMediaFiles(bot, message, statusID, post.Items, captionBelow(helpers.MediaCaption(post.Description))); err != nil {
 		log.Printf("Instagram media send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 		failMediaStatus(bot, message, statusID)
 		return
@@ -270,7 +273,7 @@ func handleYouTubeVideo(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusI
 		return
 	}
 	defer cleanup()
-	if err := deliverLocalVideo(bot, message, statusID, filePath, helpers.MediaCaption(title)); err != nil {
+	if err := deliverLocalVideo(bot, message, statusID, filePath, captionBelow(helpers.MediaCaption(title))); err != nil {
 		log.Printf("YouTube video send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 		failMediaStatus(bot, message, statusID)
 		return
@@ -284,7 +287,7 @@ func handleTikTokMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID
 		filePath, description, cleanup, err := visual.TikTokVideo(rawURL)
 		if err == nil {
 			defer cleanup()
-			if err := deliverLocalVideo(bot, message, statusID, filePath, helpers.MediaCaption(description)); err != nil {
+			if err := deliverLocalVideo(bot, message, statusID, filePath, captionBelow(helpers.MediaCaption(description))); err != nil {
 				log.Printf("TikTok video send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 				failMediaStatus(bot, message, statusID)
 				return
@@ -303,7 +306,7 @@ func handleTikTokMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID
 		return
 	}
 	defer cleanup()
-	if err := deliverMediaFiles(bot, message, statusID, photos, helpers.MediaCaption(description)); err != nil {
+	if err := deliverMediaFiles(bot, message, statusID, photos, captionBelow(helpers.MediaCaption(description))); err != nil {
 		log.Printf("TikTok photo send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
 		failMediaStatus(bot, message, statusID)
 		return

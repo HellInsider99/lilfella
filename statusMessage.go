@@ -32,20 +32,6 @@ func editStatusHTML(bot *tgbotapi.BotAPI, chatID int64, messageID int, text stri
 	log.Printf("HTML status message edited: chat_id=%d status_message_id=%d", chatID, messageID)
 }
 
-// editStatusMedia turns the status message into a single photo, video or
-// audio message. media is a tgbotapi.InputMedia* value carrying the caption.
-func editStatusMedia(bot *tgbotapi.BotAPI, chatID int64, statusID int, media interface{}) error {
-	if statusID == 0 {
-		return fmt.Errorf("no status message to edit")
-	}
-	edit := tgbotapi.EditMessageMediaConfig{
-		BaseEdit: tgbotapi.BaseEdit{ChatID: chatID, MessageID: statusID},
-		Media:    media,
-	}
-	_, err := bot.Send(edit)
-	return err
-}
-
 // editStatusAudio turns the status message into an audio message, with
 // thumbnailPath (if not empty) as its cover.
 //

@@ -59,6 +59,15 @@ func (c mediaCaption) addToMedia(media map[string]interface{}) {
 	}
 }
 
+// addAlbumItemPosition marks an album item other than the captioned first one.
+// Telegram refuses an album unless every item has the same
+// show_caption_above_media value as the first.
+func (c mediaCaption) addAlbumItemPosition(media map[string]interface{}) {
+	if c.html != "" && c.above {
+		media["show_caption_above_media"] = true
+	}
+}
+
 // replyParams starts the params of a silent media reply to message.
 func replyParams(message *tgbotapi.Message) tgbotapi.Params {
 	params := tgbotapi.Params{"chat_id": strconv.FormatInt(message.Chat.ID, 10)}
@@ -336,6 +345,8 @@ func sendPhotoURLs(bot *tgbotapi.BotAPI, message *tgbotapi.Message, urls []strin
 			photo := map[string]interface{}{"type": "photo", "media": photoURL}
 			if i == 0 {
 				groupCaption.addToMedia(photo)
+			} else {
+				groupCaption.addAlbumItemPosition(photo)
 			}
 			media = append(media, photo)
 		}
@@ -401,6 +412,9 @@ func sendMediaFileAlbum(bot *tgbotapi.BotAPI, message *tgbotapi.Message, group [
 		if item.Type == helpers.MediaImage {
 			photo := map[string]interface{}{"type": "photo", "media": "attach://" + name}
 			itemCaption.addToMedia(photo)
+			if i > 0 {
+				caption.addAlbumItemPosition(photo)
+			}
 			media = append(media, photo)
 			files = append(files, tgbotapi.RequestFile{Name: name, Data: tgbotapi.FilePath(item.Path)})
 			continue
@@ -409,6 +423,9 @@ func sendMediaFileAlbum(bot *tgbotapi.BotAPI, message *tgbotapi.Message, group [
 		video := prepareLocalVideo(message, item.Path)
 		defer video.cleanup()
 		videoMedia, videoFiles := video.inputMedia(name, itemCaption)
+		if i > 0 {
+			caption.addAlbumItemPosition(videoMedia)
+		}
 		media = append(media, videoMedia)
 		files = append(files, videoFiles...)
 	}

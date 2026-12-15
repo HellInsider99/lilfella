@@ -79,3 +79,16 @@ func TestCaptionOnce(t *testing.T) {
 		t.Errorf("second Take() = %q, want empty", got)
 	}
 }
+
+func TestTextPostQuoteAllowsMessageLength(t *testing.T) {
+	text := strings.Repeat("a", 2000)
+	if got := helpers.TextPostQuote(text); got != "<blockquote expandable>"+text+"</blockquote>" {
+		t.Errorf("TextPostQuote() cut a 2000-character text")
+	}
+	if got := helpers.MediaCaption(text); !strings.HasSuffix(got, "…</blockquote>") {
+		t.Errorf("MediaCaption() did not cut a 2000-character text to the caption limit")
+	}
+	if got := helpers.TextPostQuote("  "); got != "" {
+		t.Errorf("TextPostQuote(blank) = %q, want empty", got)
+	}
+}

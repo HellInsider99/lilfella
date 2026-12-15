@@ -63,7 +63,8 @@ func parseTwitterMediaURLs(raw json.RawMessage) []TwitterMediaItem {
 	return nil
 }
 
-// TwitterMedia returns a tweet's media and its text ("" if none).
+// TwitterMedia returns a tweet's media and its text ("" if none). A text-only
+// tweet gives no media and no error.
 func TwitterMedia(rawURL string) ([]TwitterMediaItem, string, error) {
 	parsed, err := url.Parse(rawURL)
 	if err != nil {
@@ -86,10 +87,11 @@ func TwitterMedia(rawURL string) ([]TwitterMediaItem, string, error) {
 		return nil, "", fmt.Errorf("decode Twitter proxy response: %w", err)
 	}
 	media := ParseTwitterMedia(payload)
-	if len(media) == 0 {
-		return nil, "", fmt.Errorf("Twitter media URL not found")
+	text := CleanTweetText(payload.Text)
+	if len(media) == 0 && text == "" {
+		return nil, "", fmt.Errorf("tweet has no media or text")
 	}
-	return media, CleanTweetText(payload.Text), nil
+	return media, text, nil
 }
 
 var trailingTCoLinkPattern = regexp.MustCompile(`(?:\s*https://t\.co/[A-Za-z0-9]+)+\s*$`)

@@ -59,7 +59,9 @@ func RedditMedia(rawURL string) ([]RedditMediaItem, string, error) {
 	}
 	defer cleanupCookies()
 
-	args := append([]string{"--dump-single-json", "--no-warnings", "--skip-download"}, cookiesArgs...)
+	// --ignore-no-formats-error makes yt-dlp return a text post's title and body
+	// instead of failing with "No media found".
+	args := append([]string{"--dump-single-json", "--no-warnings", "--skip-download", "--ignore-no-formats-error"}, cookiesArgs...)
 	args = append(args, rawURL)
 	output, err := helpers.RunTool("yt-dlp", args...)
 	if err != nil {
@@ -130,10 +132,15 @@ func ParseRedditYTDlpMedia(output []byte) ([]RedditMediaItem, string, error) {
 	seen := make(map[string]bool)
 	collectRedditYTDlpMedia(data, &items, seen)
 
+	text := redditPostText(data)
 	if len(items) == 0 {
+		// A text post: yt-dlp found the post but nothing to download.
+		if text != "" && data.URL == "" && len(data.Formats) == 0 && len(data.Entries) == 0 {
+			return nil, text, nil
+		}
 		return nil, "", fmt.Errorf("Reddit media URL not found")
 	}
-	return items, redditPostText(data), nil
+	return items, text, nil
 }
 
 // redditPostText joins the post title and body, skipping empty parts and a

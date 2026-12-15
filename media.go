@@ -88,7 +88,7 @@ func sendURLMediaPost(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID 
 			failMediaStatus(bot, message, statusID)
 			return
 		}
-		editStatusHTML(bot, message.Chat.ID, statusID, captionHTML)
+		editStatusHTML(bot, message.Chat.ID, statusID, helpers.TextPostQuote(post.text))
 		log.Printf("%s text sent: chat_id=%d message_id=%d", post.platform, message.Chat.ID, message.MessageID)
 		return
 	}
@@ -185,7 +185,8 @@ func sendURLMediaPost(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID 
 	deleteMessage(bot, message.Chat.ID, statusID)
 }
 
-// handleTwitterMedia sends the photos and videos of an X/Twitter post.
+// handleTwitterMedia sends the photos and videos of an X/Twitter post, or its
+// text if it has none.
 func handleTwitterMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, rawURL string) {
 	media, text, err := visual.TwitterMedia(rawURL)
 	if err != nil {
@@ -241,7 +242,8 @@ func handleInstagramMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statu
 	log.Printf("Instagram media sent: count=%d has_caption=%t chat_id=%d message_id=%d", len(post.Items), post.Description != "", message.Chat.ID, message.MessageID)
 }
 
-// handleRedditMedia sends the images and videos of a Reddit post.
+// handleRedditMedia sends the images and videos of a Reddit post, or its
+// title and text if it has none.
 func handleRedditMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, rawURL string) {
 	media, text, err := visual.RedditMedia(rawURL)
 	if err != nil {

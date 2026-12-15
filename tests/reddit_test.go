@@ -145,3 +145,24 @@ func TestParseRedditMediaGIF(t *testing.T) {
 		})
 	}
 }
+
+func TestParseRedditYTDlpMediaTextPost(t *testing.T) {
+	// yt-dlp --ignore-no-formats-error output for a self post: no url, formats or entries.
+	output := []byte(`{"id":"abc123","title":"What is your favourite book?","description":"Mine is Dune.","thumbnails":[]}`)
+	items, text, err := visual.ParseRedditYTDlpMedia(output)
+	if err != nil {
+		t.Fatalf("ParseRedditYTDlpMedia() error: %v", err)
+	}
+	if len(items) != 0 {
+		t.Errorf("ParseRedditYTDlpMedia() items = %#v, want none", items)
+	}
+	if want := "What is your favourite book?\n\nMine is Dune."; text != want {
+		t.Errorf("ParseRedditYTDlpMedia() text = %q, want %q", text, want)
+	}
+}
+
+func TestParseRedditYTDlpMediaNothingFound(t *testing.T) {
+	if _, _, err := visual.ParseRedditYTDlpMedia([]byte(`{"id":"abc123"}`)); err == nil {
+		t.Fatal("ParseRedditYTDlpMedia() with no media and no text returned no error")
+	}
+}

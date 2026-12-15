@@ -16,14 +16,28 @@ const MediaGroupLimit = 10
 // units, counted after HTML tags are removed.
 const CaptionLimit = 1024
 
+// MessageTextLimit is the maximum length of a text message, counted the same way.
+const MessageTextLimit = 4096
+
 // MediaCaption formats post text as an HTML expandable quote for a Telegram
 // caption, trimming it to fit CaptionLimit. It returns "" for empty text.
 func MediaCaption(description string) string {
-	description = strings.TrimSpace(description)
-	if description == "" {
+	return expandableQuote(description, CaptionLimit)
+}
+
+// TextPostQuote formats the text of a post with no media as an HTML expandable
+// quote for a text message, trimming it to fit MessageTextLimit. It returns ""
+// for empty text.
+func TextPostQuote(text string) string {
+	return expandableQuote(text, MessageTextLimit)
+}
+
+func expandableQuote(text string, limit int) string {
+	text = strings.TrimSpace(text)
+	if text == "" {
 		return ""
 	}
-	return "<blockquote expandable>" + html.EscapeString(TruncateUTF16(description, CaptionLimit)) + "</blockquote>"
+	return "<blockquote expandable>" + html.EscapeString(TruncateUTF16(text, limit)) + "</blockquote>"
 }
 
 // TruncateUTF16 shortens text to at most limit UTF-16 code units (how Telegram

@@ -68,10 +68,96 @@ func RedditMedia(rawURL string) ([]RedditMediaItem, string, error) {
 		if media, ok := RedditImageFromUnsupportedURL(output); ok {
 			return []RedditMediaItem{media}, "", nil
 		}
-		return nil, "", fmt.Errorf("inspect Reddit media with yt-dlp: %w: %s", err, output)
+		// yt-dlp can't read gallery (carousel) posts: it hands the post's
+		// reddit.com/gallery/ link to its generic extractor, which fails.
+		items, text, galleryErr := redditGalleryDLMedia(rawURL, cookiesArgs)
+		if galleryErr == nil {
+			return items, text, nil
+		}
+		return nil, "", fmt.Errorf("inspect Reddit media with yt-dlp: %w: %s; gallery-dl fallback: %v", err, output, galleryErr)
 	}
 
 	return ParseRedditYTDlpMedia(output)
+}
+
+// redditGalleryDLMedia lists a post's images with gallery-dl, without
+// downloading them, along with the post's text.
+func redditGalleryDLMedia(rawURL string, cookiesArgs []string) ([]RedditMediaItem, string, error) {
+	args := append([]string{"--dump-json"}, cookiesArgs...)
+	args = append(args, rawURL)
+	output, err := helpers.RunToolStdout("gallery-dl", args...)
+	if err != nil {
+		return nil, "", fmt.Errorf("run gallery-dl: %w: %s", err, output)
+	}
+	return ParseRedditGalleryDL(output)
+}
+
+// ParseRedditGalleryDL reads gallery-dl --dump-json output for a Reddit post:
+// a list of messages, [2, post] for the post and [3, url, post] for each file.
+func ParseRedditGalleryDL(output []byte) ([]RedditMediaItem, string, error) {
+	var messages []json.RawMessage
+	if err := json.Unmarshal(output, &messages); err != nil {
+		return nil, "", fmt.Errorf("decode gallery-dl Reddit output: %w", err)
+	}
+
+	type post struct {
+		Title    string `json:"title"`
+		Selftext string `json:"selftext"`
+		Message  string `json:"message"`
+	}
+	var items []RedditMediaItem
+	var text string
+	for _, raw := range messages {
+		var message []json.RawMessage
+		if err := json.Unmarshal(raw, &message); err != nil || len(message) < 2 {
+			continue
+		}
+		var kind int
+		if err := json.Unmarshal(message[0], &kind); err != nil {
+			continue
+		}
+		switch kind {
+		case -1: // an error
+			var failure post
+			_ = json.Unmarshal(message[1], &failure)
+			return nil, "", fmt.Errorf("gallery-dl: %s", failure.Message)
+		case 2: // the post
+			var data post
+			if err := json.Unmarshal(message[1], &data); err == nil && text == "" {
+				text = redditPostText(redditYTDlpEntry{Title: data.Title, Description: data.Selftext})
+			}
+		case 3: // a file
+			var mediaURL string
+			if err := json.Unmarshal(message[1], &mediaURL); err != nil || !isHTTPURL(mediaURL) {
+				continue
+			}
+			if mediaType := redditGalleryDLMediaType(mediaURL); mediaType != "" {
+				items = append(items, RedditMediaItem{URL: mediaURL, Type: mediaType})
+			}
+		}
+	}
+	if len(items) == 0 {
+		return nil, "", fmt.Errorf("gallery-dl found no Reddit images")
+	}
+	return items, text, nil
+}
+
+// redditGalleryDLMediaType returns the type of a Reddit image link from
+// gallery-dl, or "" for anything else. Animated gallery items are .gif or
+// .mp4 links; Telegram plays both as GIFs.
+func redditGalleryDLMediaType(rawURL string) string {
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return ""
+	}
+	switch strings.ToLower(filepath.Ext(parsed.Path)) {
+	case ".jpg", ".jpeg", ".png", ".webp":
+		return helpers.MediaImage
+	case ".gif", ".mp4":
+		return helpers.MediaGIF
+	default:
+		return ""
+	}
 }
 
 func RedditImageFromUnsupportedURL(output []byte) (RedditMediaItem, bool) {

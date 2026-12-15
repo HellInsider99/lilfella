@@ -166,3 +166,40 @@ func TestParseRedditYTDlpMediaNothingFound(t *testing.T) {
 		t.Fatal("ParseRedditYTDlpMedia() with no media and no text returned no error")
 	}
 }
+
+func TestParseRedditGalleryDL(t *testing.T) {
+	output := []byte(`[
+		[2, {"id": "abc123", "title": "My cats", "selftext": "Three of them", "num": 0}],
+		[3, "https://i.redd.it/one.jpg", {"num": 1, "extension": "jpg"}],
+		[3, "https://i.redd.it/two.png", {"num": 2, "extension": "png"}],
+		[3, "https://i.redd.it/three.gif", {"num": 3, "extension": "gif"}],
+		[3, "ytdl:https://v.redd.it/xyz", {"num": 4}]
+	]`)
+	items, text, err := visual.ParseRedditGalleryDL(output)
+	if err != nil {
+		t.Fatalf("ParseRedditGalleryDL() error: %v", err)
+	}
+	want := []visual.RedditMediaItem{
+		{URL: "https://i.redd.it/one.jpg", Type: "image"},
+		{URL: "https://i.redd.it/two.png", Type: "image"},
+		{URL: "https://i.redd.it/three.gif", Type: "gif"},
+	}
+	if len(items) != len(want) {
+		t.Fatalf("ParseRedditGalleryDL() items = %#v, want %#v", items, want)
+	}
+	for i := range want {
+		if items[i] != want[i] {
+			t.Errorf("item %d = %#v, want %#v", i, items[i], want[i])
+		}
+	}
+	if text != "My cats\n\nThree of them" {
+		t.Errorf("ParseRedditGalleryDL() text = %q", text)
+	}
+}
+
+func TestParseRedditGalleryDLError(t *testing.T) {
+	output := []byte(`[[-1, {"error": "AbortExtraction", "message": "blocked"}]]`)
+	if _, _, err := visual.ParseRedditGalleryDL(output); err == nil {
+		t.Fatal("ParseRedditGalleryDL() with an error message returned no error")
+	}
+}

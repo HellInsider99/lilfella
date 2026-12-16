@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"path"
@@ -79,6 +80,7 @@ func RedditMedia(rawURL string) ([]RedditMediaItem, RedditText, error) {
 	if errors.Is(galleryErr, ErrRedditRateLimited) {
 		return nil, RedditText{}, galleryErr
 	}
+	log.Printf("Reddit post not read with gallery-dl; trying yt-dlp: %v", galleryErr)
 
 	items, text, ytErr := redditYtDlpMedia(rawURL, cookiesArgs)
 	if ytErr != nil {

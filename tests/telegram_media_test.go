@@ -79,3 +79,46 @@ func TestCaptionOnce(t *testing.T) {
 		t.Errorf("second Take() = %q, want empty", got)
 	}
 }
+
+func TestTextPostQuoteAllowsMessageLength(t *testing.T) {
+	text := strings.Repeat("a", 2000)
+	if got := helpers.TextPostQuote(text); got != "<blockquote expandable>"+text+"</blockquote>" {
+		t.Errorf("TextPostQuote() cut a 2000-character text")
+	}
+	if got := helpers.MediaCaption(text); !strings.HasSuffix(got, "…</blockquote>") {
+		t.Errorf("MediaCaption() did not cut a 2000-character text to the caption limit")
+	}
+	if got := helpers.TextPostQuote("  "); got != "" {
+		t.Errorf("TextPostQuote(blank) = %q, want empty", got)
+	}
+}
+
+func TestTitledMediaCaption(t *testing.T) {
+	tests := []struct {
+		name, title, body, want string
+	}{
+		{"title and body", "Cats & dogs", "Body <text>", "<b>Cats &amp; dogs</b>\n<blockquote expandable>Body &lt;text&gt;</blockquote>"},
+		{"title only", "Just a title", "", "<b>Just a title</b>"},
+		{"body only", "", "Only body", "<blockquote expandable>Only body</blockquote>"},
+		{"neither", " ", "", ""},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			if got := helpers.TitledMediaCaption(test.title, test.body); got != test.want {
+				t.Errorf("TitledMediaCaption(%q, %q) = %q, want %q", test.title, test.body, got, test.want)
+			}
+		})
+	}
+}
+
+func TestTitledMediaCaptionFitsCaptionLimit(t *testing.T) {
+	title := strings.Repeat("t", 300)
+	got := helpers.TitledMediaCaption(title, strings.Repeat("b", 2000))
+	visible := strings.NewReplacer("<b>", "", "</b>", "", "<blockquote expandable>", "", "</blockquote>", "").Replace(got)
+	if n := len([]rune(visible)); n > helpers.CaptionLimit {
+		t.Errorf("caption has %d visible characters, limit %d", n, helpers.CaptionLimit)
+	}
+	if !strings.HasPrefix(got, "<b>"+title+"</b>\n") || !strings.HasSuffix(got, "…</blockquote>") {
+		t.Errorf("TitledMediaCaption() should keep the title whole and cut the body: %q", got[:60])
+	}
+}

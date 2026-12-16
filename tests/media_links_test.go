@@ -160,3 +160,36 @@ func TestFindDownloadableMediaTwitter(t *testing.T) {
 		})
 	}
 }
+
+func TestFindDownloadableMediaBluesky(t *testing.T) {
+	tests := []struct {
+		name    string
+		text    string
+		wantURL string
+	}{
+		{
+			name:    "handle URL",
+			text:    "look https://bsky.app/profile/bsky.app/post/3n2m24be4e223",
+			wantURL: "https://bsky.app/profile/bsky.app/post/3n2m24be4e223",
+		},
+		{
+			name:    "DID URL with trailing punctuation",
+			text:    "(https://bsky.app/profile/did:plc:z72i7hdynmk6r22z27h6tvur/post/3n2m24be4e223).",
+			wantURL: "https://bsky.app/profile/did:plc:z72i7hdynmk6r22z27h6tvur/post/3n2m24be4e223",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			gotURL, gotType, ok := visual.FindDownloadableMedia(test.text)
+			if gotURL != test.wantURL || gotType != visual.LinkBluesky || !ok {
+				t.Fatalf("FindDownloadableMedia(%q) = %q, %q, %t; want %q, bluesky, true",
+					test.text, gotURL, gotType, ok, test.wantURL)
+			}
+		})
+	}
+
+	if _, _, ok := visual.FindDownloadableMedia("https://bsky.app/profile/bsky.app"); ok {
+		t.Error("a Bluesky profile link was taken for a post")
+	}
+}

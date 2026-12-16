@@ -11,17 +11,100 @@ import (
 	tgbotapi "github.com/go-telegram-bot-api/telegram-bot-api/v5"
 )
 
-// deliverToStatus shows media in place of the status message. If Telegram
-// refuses the edit, it sends the media as a new message with send and then
-// deletes the status message, so the media is never lost.
-func deliverToStatus(bot *tgbotapi.BotAPI, chatID int64, statusID int, media interface{}, send func() error) error {
-	return deliverByEdit(bot, chatID, statusID, func() error {
-		return editStatusMedia(bot, chatID, statusID, media)
-	}, send)
+// mediaCaption is the caption of a media message: HTML text (sent with HTML
+// parse mode) and whether Telegram shows it above the media instead of below.
+// The zero value is no caption.
+type mediaCaption struct {
+	html  string
+	above bool
 }
 
-// deliverByEdit is deliverToStatus with the edit given as a function, for
-// media the library can't edit in correctly.
+// captionBelow puts captionHTML under the media, as Instagram and TikTok do.
+func captionBelow(captionHTML string) mediaCaption {
+	return mediaCaption{html: captionHTML}
+}
+
+// captionAbove puts captionHTML over the media, as X/Twitter, Reddit and
+// Bluesky show a post's text before its pictures. Telegram apps older than
+// mid-2024 ignore this and show it below.
+func captionAbove(captionHTML string) mediaCaption {
+	return mediaCaption{html: captionHTML, above: true}
+}
+
+// addTo sets the caption on a send request's params.
+//
+// The library this bot uses (go-telegram-bot-api v5.5.1) predates
+// show_caption_above_media (Bot API 7.3), so every request that can carry a
+// caption is built here rather than with the library's config types.
+func (c mediaCaption) addTo(params tgbotapi.Params) {
+	if c.html == "" {
+		return
+	}
+	params["caption"] = c.html
+	params["parse_mode"] = tgbotapi.ModeHTML
+	if c.above {
+		params.AddBool("show_caption_above_media", true)
+	}
+}
+
+// addToMedia sets the caption on an InputMedia object.
+func (c mediaCaption) addToMedia(media map[string]interface{}) {
+	if c.html == "" {
+		return
+	}
+	media["caption"] = c.html
+	media["parse_mode"] = tgbotapi.ModeHTML
+	if c.above {
+		media["show_caption_above_media"] = true
+	}
+}
+
+// addAlbumItemPosition marks an album item other than the captioned first one.
+// Telegram refuses an album unless every item has the same
+// show_caption_above_media value as the first.
+func (c mediaCaption) addAlbumItemPosition(media map[string]interface{}) {
+	if c.html != "" && c.above {
+		media["show_caption_above_media"] = true
+	}
+}
+
+// replyParams starts the params of a silent media reply to message.
+func replyParams(message *tgbotapi.Message) tgbotapi.Params {
+	params := tgbotapi.Params{"chat_id": strconv.FormatInt(message.Chat.ID, 10)}
+	params.AddNonZero("reply_to_message_id", message.MessageID)
+	params.AddBool("disable_notification", true)
+	return params
+}
+
+// sendRequest calls a Bot API method, uploading files if there are any.
+func sendRequest(bot *tgbotapi.BotAPI, method string, params tgbotapi.Params, files []tgbotapi.RequestFile) error {
+	if len(files) == 0 {
+		_, err := bot.MakeRequest(method, params)
+		return err
+	}
+	_, err := bot.UploadFiles(method, params, files)
+	return err
+}
+
+// editStatusInto turns the status message into one photo or video, given as
+// an InputMedia object and the files it attaches (none for a URL).
+func editStatusInto(bot *tgbotapi.BotAPI, chatID int64, statusID int, media map[string]interface{}, files []tgbotapi.RequestFile) error {
+	if statusID == 0 {
+		return fmt.Errorf("no status message to edit")
+	}
+	params := tgbotapi.Params{
+		"chat_id":    strconv.FormatInt(chatID, 10),
+		"message_id": strconv.Itoa(statusID),
+	}
+	if err := params.AddInterface("media", media); err != nil {
+		return fmt.Errorf("encode %v media: %w", media["type"], err)
+	}
+	return sendRequest(bot, "editMessageMedia", params, files)
+}
+
+// deliverByEdit shows media in place of the status message with edit. If
+// Telegram refuses the edit, it sends the media as a new message with send and
+// then deletes the status message, so the media is never lost.
 func deliverByEdit(bot *tgbotapi.BotAPI, chatID int64, statusID int, edit, send func() error) error {
 	err := edit()
 	if err == nil {
@@ -37,29 +120,32 @@ func deliverByEdit(bot *tgbotapi.BotAPI, chatID int64, statusID int, edit, send 
 }
 
 // deliverPhotoURL shows one photo, by URL, in place of the status message.
-func deliverPhotoURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, photoURL, captionHTML string) error {
-	photo := tgbotapi.NewInputMediaPhoto(tgbotapi.FileURL(photoURL))
-	setInputMediaCaption(&photo.BaseInputMedia, captionHTML)
-	return deliverToStatus(bot, message.Chat.ID, statusID, photo, func() error {
-		return sendPhotoURLs(bot, message, []string{photoURL}, captionHTML)
+func deliverPhotoURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, photoURL string, caption mediaCaption) error {
+	photo := map[string]interface{}{"type": "photo", "media": photoURL}
+	caption.addToMedia(photo)
+	return deliverByEdit(bot, message.Chat.ID, statusID, func() error {
+		return editStatusInto(bot, message.Chat.ID, statusID, photo, nil)
+	}, func() error {
+		return sendPhotoURLs(bot, message, []string{photoURL}, caption)
 	})
 }
 
 // deliverVideoURL shows one video, by URL, in place of the status message.
-func deliverVideoURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, videoURL, captionHTML string) error {
-	video := tgbotapi.NewInputMediaVideo(tgbotapi.FileURL(videoURL))
-	setInputMediaCaption(&video.BaseInputMedia, captionHTML)
-	video.SupportsStreaming = true
-	return deliverToStatus(bot, message.Chat.ID, statusID, video, func() error {
-		return sendVideoURL(bot, message, videoURL, captionHTML)
+func deliverVideoURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, videoURL string, caption mediaCaption) error {
+	video := map[string]interface{}{"type": "video", "media": videoURL, "supports_streaming": true}
+	caption.addToMedia(video)
+	return deliverByEdit(bot, message.Chat.ID, statusID, func() error {
+		return editStatusInto(bot, message.Chat.ID, statusID, video, nil)
+	}, func() error {
+		return sendVideoURL(bot, message, videoURL, caption)
 	})
 }
 
 // deliverAnimationURL sends one GIF, by URL, and then deletes the status
 // message. Unlike photos and videos, it can't replace the status message:
-// the Telegram library this bot uses can't edit a message into an animation.
-func deliverAnimationURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, animationURL, captionHTML string) error {
-	if err := sendAnimationURL(bot, message, animationURL, captionHTML); err != nil {
+// Telegram does not edit a text message into an animation.
+func deliverAnimationURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, animationURL string, caption mediaCaption) error {
+	if err := sendAnimationURL(bot, message, animationURL, caption); err != nil {
 		return err
 	}
 	deleteMessage(bot, message.Chat.ID, statusID)
@@ -67,20 +153,23 @@ func deliverAnimationURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, status
 }
 
 // deliverLocalVideo shows a downloaded video in place of the status message.
-func deliverLocalVideo(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, filePath, captionHTML string) error {
-	video, cleanup := localVideoMedia(message, filePath, captionHTML)
-	defer cleanup()
-	return deliverToStatus(bot, message.Chat.ID, statusID, video, func() error {
-		return sendLocalVideo(bot, message, filePath, captionHTML)
+func deliverLocalVideo(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, filePath string, caption mediaCaption) error {
+	video := prepareLocalVideo(message, filePath)
+	defer video.cleanup()
+	return deliverByEdit(bot, message.Chat.ID, statusID, func() error {
+		media, files := video.inputMedia("video", caption)
+		return editStatusInto(bot, message.Chat.ID, statusID, media, files)
+	}, func() error {
+		return sendPreparedVideo(bot, message, video, caption)
 	})
 }
 
 // deliverMediaFiles shows a single downloaded item in place of the status
 // message. Several items can't fit in one message, so they are sent as albums
 // and the status message is deleted.
-func deliverMediaFiles(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, media []helpers.MediaFile, captionHTML string) error {
+func deliverMediaFiles(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, media []helpers.MediaFile, caption mediaCaption) error {
 	if len(media) != 1 {
-		if err := sendMediaFiles(bot, message, media, captionHTML); err != nil {
+		if err := sendMediaFiles(bot, message, media, caption); err != nil {
 			return err
 		}
 		deleteMessage(bot, message.Chat.ID, statusID)
@@ -89,22 +178,16 @@ func deliverMediaFiles(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID
 
 	item := media[0]
 	if item.Type != helpers.MediaImage {
-		return deliverLocalVideo(bot, message, statusID, item.Path, captionHTML)
+		return deliverLocalVideo(bot, message, statusID, item.Path, caption)
 	}
-	photo := tgbotapi.NewInputMediaPhoto(tgbotapi.FilePath(item.Path))
-	setInputMediaCaption(&photo.BaseInputMedia, captionHTML)
-	return deliverToStatus(bot, message.Chat.ID, statusID, photo, func() error {
-		return sendMediaFiles(bot, message, media, captionHTML)
+	photo := map[string]interface{}{"type": "photo", "media": "attach://photo"}
+	caption.addToMedia(photo)
+	return deliverByEdit(bot, message.Chat.ID, statusID, func() error {
+		return editStatusInto(bot, message.Chat.ID, statusID, photo,
+			[]tgbotapi.RequestFile{{Name: "photo", Data: tgbotapi.FilePath(item.Path)}})
+	}, func() error {
+		return sendMediaFiles(bot, message, media, caption)
 	})
-}
-
-// setInputMediaCaption sets captionHTML, if not empty, with HTML parse mode.
-func setInputMediaCaption(media *tgbotapi.BaseInputMedia, captionHTML string) {
-	if captionHTML == "" {
-		return
-	}
-	media.Caption = captionHTML
-	media.ParseMode = tgbotapi.ModeHTML
 }
 
 // probeLocalVideo reads a local video's display size and duration. If ffprobe
@@ -117,45 +200,73 @@ func probeLocalVideo(message *tgbotapi.Message, filePath string) helpers.VideoIn
 	return info
 }
 
-// setInputMediaVideoInfo sets info's width, height and duration on video.
-// Zero values are left out of the request.
-func setInputMediaVideoInfo(video *tgbotapi.InputMediaVideo, info helpers.VideoInfo) {
-	video.Width = info.Width
-	video.Height = info.Height
-	video.Duration = info.Duration
+// localVideo is a downloaded video ready to upload: its display size and
+// duration (zeros when unknown) and a generated thumbnail ("" when none).
+type localVideo struct {
+	path          string
+	thumbnailPath string
+	info          helpers.VideoInfo
+	cleanup       func()
 }
 
-// localVideoMedia builds an InputMediaVideo for a local file, with its size,
-// duration and a generated thumbnail when possible. The caller must call
+// prepareLocalVideo probes filePath and generates its thumbnail. If either
+// fails, it logs why and the video is sent without it. The caller must call
 // cleanup once the video is sent.
-func localVideoMedia(message *tgbotapi.Message, filePath, captionHTML string) (tgbotapi.InputMediaVideo, func()) {
-	video := tgbotapi.NewInputMediaVideo(tgbotapi.FilePath(filePath))
-	setInputMediaCaption(&video.BaseInputMedia, captionHTML)
-	video.SupportsStreaming = true
-	setInputMediaVideoInfo(&video, probeLocalVideo(message, filePath))
-
+func prepareLocalVideo(message *tgbotapi.Message, filePath string) localVideo {
+	video := localVideo{path: filePath, info: probeLocalVideo(message, filePath), cleanup: func() {}}
 	thumbnailPath, cleanupThumbnail, err := helpers.VideoThumbnail(filePath)
 	if err != nil {
 		log.Printf("video thumbnail generation failed; sending without custom thumbnail: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
-		return video, func() {}
+		return video
 	}
-	video.Thumb = tgbotapi.FilePath(thumbnailPath)
-	return video, cleanupThumbnail
+	video.thumbnailPath, video.cleanup = thumbnailPath, cleanupThumbnail
+	return video
 }
 
-// sendVideoURL sends a video by URL as a reply; captionHTML, if not empty, is
-// sent with HTML parse mode.
-func sendVideoURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, videoURL, captionHTML string) error {
-	video := tgbotapi.NewVideo(message.Chat.ID, tgbotapi.FileURL(videoURL))
-	if captionHTML != "" {
-		video.Caption = captionHTML
-		video.ParseMode = tgbotapi.ModeHTML
+// inputMedia returns v as an InputMediaVideo, with the video uploaded under
+// name and its thumbnail under name+"_thumbnail", and the files to upload.
+//
+// It is built here rather than with tgbotapi.InputMediaVideo: v5.5.1 points
+// the thumbnail at "attach://file-N-thumb" but uploads it as "file-N", so
+// Telegram never receives it. Android then shows no preview for any video too
+// large to download automatically (10 MB by default).
+func (v localVideo) inputMedia(name string, caption mediaCaption) (map[string]interface{}, []tgbotapi.RequestFile) {
+	media := map[string]interface{}{
+		"type":               "video",
+		"media":              "attach://" + name,
+		"supports_streaming": true,
 	}
-	video.ReplyToMessageID = message.MessageID
-	video.DisableNotification = true
-	video.SupportsStreaming = true
-	_, err := bot.Send(video)
-	return err
+	files := []tgbotapi.RequestFile{{Name: name, Data: tgbotapi.FilePath(v.path)}}
+	if v.thumbnailPath != "" {
+		thumbnailName := name + "_thumbnail"
+		media["thumbnail"] = "attach://" + thumbnailName
+		files = append(files, tgbotapi.RequestFile{Name: thumbnailName, Data: tgbotapi.FilePath(v.thumbnailPath)})
+	}
+	addVideoInfo(media, v.info)
+	caption.addToMedia(media)
+	return media, files
+}
+
+// addVideoInfo sets info's non-zero width, height and duration on media.
+func addVideoInfo(media map[string]interface{}, info helpers.VideoInfo) {
+	if info.Width > 0 {
+		media["width"] = info.Width
+	}
+	if info.Height > 0 {
+		media["height"] = info.Height
+	}
+	if info.Duration > 0 {
+		media["duration"] = info.Duration
+	}
+}
+
+// sendVideoURL sends a video by URL as a reply.
+func sendVideoURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, videoURL string, caption mediaCaption) error {
+	params := replyParams(message)
+	params["video"] = videoURL
+	params.AddBool("supports_streaming", true)
+	caption.addTo(params)
+	return sendRequest(bot, "sendVideo", params, nil)
 }
 
 // telegramAnimationURLLimit is the largest GIF, in bytes, that Telegram accepts
@@ -168,95 +279,81 @@ var errGIFTooLarge = errors.New("GIF is too large for Telegram")
 // sendAnimationURL sends a GIF by URL as a reply. Telegram plays it on a loop
 // without sound. GIFs can't go into albums, so each one is its own message.
 // It returns errGIFTooLarge if the GIF is known to be over the size limit.
-// captionHTML, if not empty, is sent with HTML parse mode.
-func sendAnimationURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, animationURL, captionHTML string) error {
+func sendAnimationURL(bot *tgbotapi.BotAPI, message *tgbotapi.Message, animationURL string, caption mediaCaption) error {
 	// Telegram's own error for an oversized URL doesn't say the file was too big,
 	// so the size is checked first. If the server doesn't report it, try anyway.
 	if size, ok := helpers.RemoteFileSize(animationURL); ok && size > telegramAnimationURLLimit {
 		return fmt.Errorf("%w: %.1f MB (limit: 20 MB)", errGIFTooLarge, float64(size)/1_000_000)
 	}
-	animation := tgbotapi.NewAnimation(message.Chat.ID, tgbotapi.FileURL(animationURL))
-	if captionHTML != "" {
-		animation.Caption = captionHTML
-		animation.ParseMode = tgbotapi.ModeHTML
-	}
-	animation.ReplyToMessageID = message.MessageID
-	animation.DisableNotification = true
-	_, err := bot.Send(animation)
-	return err
+	params := replyParams(message)
+	params["animation"] = animationURL
+	caption.addTo(params)
+	return sendRequest(bot, "sendAnimation", params, nil)
 }
 
 // sendLocalVideo sends a local video as a reply, with its size, duration and a
-// generated thumbnail when possible; captionHTML, if not empty, is sent with
-// HTML parse mode.
+// generated thumbnail when possible.
+func sendLocalVideo(bot *tgbotapi.BotAPI, message *tgbotapi.Message, filePath string, caption mediaCaption) error {
+	video := prepareLocalVideo(message, filePath)
+	defer video.cleanup()
+	return sendPreparedVideo(bot, message, video, caption)
+}
+
+// sendPreparedVideo sends video as a reply.
 //
 // The library's VideoConfig has no width or height fields, so the sendVideo
 // request is built here and uploaded with UploadFiles. Without them, Telegram's
 // iOS and macOS apps can show a vertical video squeezed into a square.
-func sendLocalVideo(bot *tgbotapi.BotAPI, message *tgbotapi.Message, filePath, captionHTML string) error {
-	info := probeLocalVideo(message, filePath)
-	params := tgbotapi.Params{"chat_id": strconv.FormatInt(message.Chat.ID, 10)}
-	params.AddNonZero("reply_to_message_id", message.MessageID)
-	params.AddBool("disable_notification", true)
+func sendPreparedVideo(bot *tgbotapi.BotAPI, message *tgbotapi.Message, video localVideo, caption mediaCaption) error {
+	params := replyParams(message)
 	params.AddBool("supports_streaming", true)
-	params.AddNonZero("width", info.Width)
-	params.AddNonZero("height", info.Height)
-	params.AddNonZero("duration", info.Duration)
-	if captionHTML != "" {
-		params.AddNonEmpty("caption", captionHTML)
-		params.AddNonEmpty("parse_mode", tgbotapi.ModeHTML)
+	params.AddNonZero("width", video.info.Width)
+	params.AddNonZero("height", video.info.Height)
+	params.AddNonZero("duration", video.info.Duration)
+	caption.addTo(params)
+
+	files := []tgbotapi.RequestFile{{Name: "video", Data: tgbotapi.FilePath(video.path)}}
+	if video.thumbnailPath != "" {
+		files = append(files, tgbotapi.RequestFile{Name: "thumbnail", Data: tgbotapi.FilePath(video.thumbnailPath)})
 	}
 
-	files := []tgbotapi.RequestFile{{Name: "video", Data: tgbotapi.FilePath(filePath)}}
-	thumbnailPath, cleanupThumbnail, err := helpers.VideoThumbnail(filePath)
-	if err != nil {
-		log.Printf("video thumbnail generation failed; sending without custom thumbnail: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
-	} else {
-		defer cleanupThumbnail()
-		files = append(files, tgbotapi.RequestFile{Name: "thumb", Data: tgbotapi.FilePath(thumbnailPath)})
-	}
-
-	_, err = bot.UploadFiles("sendVideo", params, files)
-	return err
+	return sendRequest(bot, "sendVideo", params, files)
 }
 
 // sendPhotoURLs sends photos by URL in order, grouped into albums of up to
 // helpers.MediaGroupLimit. A group with a single photo (an album needs at least
 // two) is sent as a regular photo message. An empty list sends nothing.
-// captionHTML, if not empty, goes under the first message.
-func sendPhotoURLs(bot *tgbotapi.BotAPI, message *tgbotapi.Message, urls []string, captionHTML string) error {
+// caption goes on the first message.
+func sendPhotoURLs(bot *tgbotapi.BotAPI, message *tgbotapi.Message, urls []string, caption mediaCaption) error {
 	for groupIndex, group := range helpers.ChunkSlice(urls, helpers.MediaGroupLimit) {
-		caption := ""
+		groupCaption := mediaCaption{}
 		if groupIndex == 0 {
-			caption = captionHTML
+			groupCaption = caption
 		}
+		params := replyParams(message)
 		if len(group) == 1 {
-			photo := tgbotapi.NewPhoto(message.Chat.ID, tgbotapi.FileURL(group[0]))
-			if caption != "" {
-				photo.Caption = caption
-				photo.ParseMode = tgbotapi.ModeHTML
-			}
-			photo.ReplyToMessageID = message.MessageID
-			photo.DisableNotification = true
-			if _, err := bot.Send(photo); err != nil {
+			params["photo"] = group[0]
+			groupCaption.addTo(params)
+			if err := sendRequest(bot, "sendPhoto", params, nil); err != nil {
 				return fmt.Errorf("send photo: %w", err)
 			}
 			continue
 		}
 
-		files := make([]interface{}, 0, len(group))
+		media := make([]map[string]interface{}, 0, len(group))
 		for i, photoURL := range group {
-			photo := tgbotapi.NewInputMediaPhoto(tgbotapi.FileURL(photoURL))
-			if i == 0 && caption != "" {
-				photo.Caption = caption
-				photo.ParseMode = tgbotapi.ModeHTML
+			photo := map[string]interface{}{"type": "photo", "media": photoURL}
+			if i == 0 {
+				groupCaption.addToMedia(photo)
+			} else {
+				groupCaption.addAlbumItemPosition(photo)
 			}
-			files = append(files, photo)
+			media = append(media, photo)
 		}
-		album := tgbotapi.NewMediaGroup(message.Chat.ID, files)
-		album.ReplyToMessageID = message.MessageID
-		album.DisableNotification = true
-		if _, err := bot.SendMediaGroup(album); err != nil {
+		if err := params.AddInterface("media", media); err != nil {
+			return fmt.Errorf("encode album media: %w", err)
+		}
+		if err := sendRequest(bot, "sendMediaGroup", params, nil); err != nil {
 			return fmt.Errorf("send album of %d photos: %w", len(group), err)
 		}
 	}
@@ -265,79 +362,79 @@ func sendPhotoURLs(bot *tgbotapi.BotAPI, message *tgbotapi.Message, urls []strin
 
 // sendMediaFiles sends downloaded media in post order, grouped into albums of up
 // to helpers.MediaGroupLimit items. A group with a single item (an album needs
-// at least two) is sent as a regular photo or video message. captionHTML, if
-// not empty, is attached to the first item, so it shows under the first message.
-func sendMediaFiles(bot *tgbotapi.BotAPI, message *tgbotapi.Message, media []helpers.MediaFile, captionHTML string) error {
+// at least two) is sent as a regular photo or video message. caption is
+// attached to the first item, so it shows with the first message.
+func sendMediaFiles(bot *tgbotapi.BotAPI, message *tgbotapi.Message, media []helpers.MediaFile, caption mediaCaption) error {
 	for groupIndex, group := range helpers.ChunkSlice(media, helpers.MediaGroupLimit) {
-		caption := ""
+		groupCaption := mediaCaption{}
 		if groupIndex == 0 {
-			caption = captionHTML
+			groupCaption = caption
 		}
 		if len(group) == 1 {
 			item := group[0]
 			if item.Type == helpers.MediaImage {
-				photo := tgbotapi.NewPhoto(message.Chat.ID, tgbotapi.FilePath(item.Path))
-				if caption != "" {
-					photo.Caption = caption
-					photo.ParseMode = tgbotapi.ModeHTML
-				}
-				photo.ReplyToMessageID = message.MessageID
-				photo.DisableNotification = true
-				if _, err := bot.Send(photo); err != nil {
+				params := replyParams(message)
+				groupCaption.addTo(params)
+				files := []tgbotapi.RequestFile{{Name: "photo", Data: tgbotapi.FilePath(item.Path)}}
+				if err := sendRequest(bot, "sendPhoto", params, files); err != nil {
 					return fmt.Errorf("send photo: %w", err)
 				}
 				continue
 			}
-			if err := sendLocalVideo(bot, message, item.Path, caption); err != nil {
+			if err := sendLocalVideo(bot, message, item.Path, groupCaption); err != nil {
 				return fmt.Errorf("send video: %w", err)
 			}
 			continue
 		}
 
-		if err := sendMediaFileAlbum(bot, message, group, caption); err != nil {
+		if err := sendMediaFileAlbum(bot, message, group, groupCaption); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// sendMediaFileAlbum sends group as one album. captionHTML, if not empty, goes
-// on the first item; Telegram shows it under the album.
-func sendMediaFileAlbum(bot *tgbotapi.BotAPI, message *tgbotapi.Message, group []helpers.MediaFile, captionHTML string) error {
-	files := make([]interface{}, 0, len(group))
+// sendMediaFileAlbum sends group as one album. caption goes on the first item;
+// Telegram shows it as the album's caption.
+//
+// The sendMediaGroup request is built here so that video thumbnails reach
+// Telegram; see localVideo.inputMedia.
+func sendMediaFileAlbum(bot *tgbotapi.BotAPI, message *tgbotapi.Message, group []helpers.MediaFile, caption mediaCaption) error {
+	media := make([]map[string]interface{}, 0, len(group))
+	var files []tgbotapi.RequestFile
 	for i, item := range group {
-		caption, parseMode := "", ""
-		if i == 0 && captionHTML != "" {
-			caption, parseMode = captionHTML, tgbotapi.ModeHTML
+		itemCaption := mediaCaption{}
+		if i == 0 {
+			itemCaption = caption
 		}
+		name := fmt.Sprintf("file%d", i)
 
 		if item.Type == helpers.MediaImage {
-			photo := tgbotapi.NewInputMediaPhoto(tgbotapi.FilePath(item.Path))
-			photo.Caption = caption
-			photo.ParseMode = parseMode
-			files = append(files, photo)
+			photo := map[string]interface{}{"type": "photo", "media": "attach://" + name}
+			itemCaption.addToMedia(photo)
+			if i > 0 {
+				caption.addAlbumItemPosition(photo)
+			}
+			media = append(media, photo)
+			files = append(files, tgbotapi.RequestFile{Name: name, Data: tgbotapi.FilePath(item.Path)})
 			continue
 		}
 
-		video := tgbotapi.NewInputMediaVideo(tgbotapi.FilePath(item.Path))
-		video.Caption = caption
-		video.ParseMode = parseMode
-		video.SupportsStreaming = true
-		setInputMediaVideoInfo(&video, probeLocalVideo(message, item.Path))
-		thumbnailPath, cleanupThumbnail, err := helpers.VideoThumbnail(item.Path)
-		if err != nil {
-			log.Printf("video thumbnail generation failed; sending without custom thumbnail: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
-		} else {
-			defer cleanupThumbnail()
-			video.Thumb = tgbotapi.FilePath(thumbnailPath)
+		video := prepareLocalVideo(message, item.Path)
+		defer video.cleanup()
+		videoMedia, videoFiles := video.inputMedia(name, itemCaption)
+		if i > 0 {
+			caption.addAlbumItemPosition(videoMedia)
 		}
-		files = append(files, video)
+		media = append(media, videoMedia)
+		files = append(files, videoFiles...)
 	}
 
-	album := tgbotapi.NewMediaGroup(message.Chat.ID, files)
-	album.ReplyToMessageID = message.MessageID
-	album.DisableNotification = true
-	if _, err := bot.SendMediaGroup(album); err != nil {
+	params := replyParams(message)
+	if err := params.AddInterface("media", media); err != nil {
+		return fmt.Errorf("encode album media: %w", err)
+	}
+	if err := sendRequest(bot, "sendMediaGroup", params, files); err != nil {
 		return fmt.Errorf("send album of %d items: %w", len(group), err)
 	}
 	return nil

@@ -38,11 +38,22 @@ func RunToolStdout(name string, args ...string) ([]byte, error) {
 	return runTool(false, name, args...)
 }
 
+// RunToolInDir is RunTool with dir as the tool's working directory, for tools
+// that write files there.
+func RunToolInDir(dir, name string, args ...string) ([]byte, error) {
+	return runToolIn(true, dir, name, args...)
+}
+
 func runTool(withStderr bool, name string, args ...string) ([]byte, error) {
+	return runToolIn(withStderr, "", name, args...)
+}
+
+func runToolIn(withStderr bool, dir, name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), ToolTimeout)
 	defer cancel()
 
 	command := exec.CommandContext(ctx, name, args...)
+	command.Dir = dir
 	command.WaitDelay = toolWaitDelay
 	var output []byte
 	var err error

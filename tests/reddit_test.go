@@ -167,70 +167,93 @@ func TestParseRedditYTDlpMediaNothingFound(t *testing.T) {
 	}
 }
 
-func TestParseRedditGalleryDL(t *testing.T) {
-	output := []byte(`[
-		[2, {"id": "abc123", "title": "My cats", "selftext": "Three of them", "num": 0}],
-		[3, "https://i.redd.it/one.jpg", {"num": 1, "extension": "jpg"}],
-		[3, "https://i.redd.it/two.png", {"num": 2, "extension": "png"}],
-		[3, "https://i.redd.it/three.gif", {"num": 3, "extension": "gif"}],
-		[3, "ytdl:https://v.redd.it/xyz/DASHPlaylist.mpd?a=1", {"num": 4}]
-	]`)
-	items, text, err := visual.ParseRedditGalleryDL(output)
-	if err != nil {
-		t.Fatalf("ParseRedditGalleryDL() error: %v", err)
-	}
-	want := []visual.RedditMediaItem{
-		{URL: "https://i.redd.it/one.jpg", Type: "image"},
-		{URL: "https://i.redd.it/two.png", Type: "image"},
-		{URL: "https://i.redd.it/three.gif", Type: "gif"},
-		{URL: "https://v.redd.it/xyz/DASHPlaylist.mpd?a=1", Type: "video"},
-	}
-	if len(items) != len(want) {
-		t.Fatalf("ParseRedditGalleryDL() items = %#v, want %#v", items, want)
-	}
-	for i := range want {
-		if items[i] != want[i] {
-			t.Errorf("item %d = %#v, want %#v", i, items[i], want[i])
-		}
-	}
-	if want := (visual.RedditText{Title: "My cats", Body: "Three of them"}); text != want {
-		t.Errorf("ParseRedditGalleryDL() text = %#v, want %#v", text, want)
-	}
+func redditPage(post string) []byte {
+	return []byte(`[{"kind": "Listing", "data": {"children": [{"kind": "t3", "data": ` + post + `}]}},
+		{"kind": "Listing", "data": {"children": []}}]`)
 }
 
-func TestParseRedditGalleryDLError(t *testing.T) {
-	output := []byte(`[[-1, {"error": "AbortExtraction", "message": "blocked"}]]`)
-	if _, _, err := visual.ParseRedditGalleryDL(output); err == nil {
-		t.Fatal("ParseRedditGalleryDL() with an error message returned no error")
-	}
-}
-
-func TestParseRedditGalleryDLTextAndLinkPosts(t *testing.T) {
+func TestParseRedditPostJSON(t *testing.T) {
 	tests := []struct {
-		name, output, wantText string
+		name      string
+		post      string
+		wantItems []visual.RedditMediaItem
+		wantText  visual.RedditText
 	}{
 		{
+			name:      "image with title only",
+			post:      `{"title": "Look at this", "selftext": "", "url": "https://i.redd.it/abc.jpeg", "is_self": false}`,
+			wantItems: []visual.RedditMediaItem{{URL: "https://i.redd.it/abc.jpeg", Type: "image"}},
+			wantText:  visual.RedditText{Title: "Look at this"},
+		},
+		{
+			name: "gallery in order, with an animated item and escaped URLs",
+			post: `{"title": "Cats &amp; dogs", "selftext": "Body", "url": "https://www.reddit.com/gallery/abc", "is_gallery": true,
+				"gallery_data": {"items": [{"media_id": "two"}, {"media_id": "one"}, {"media_id": "anim"}, {"media_id": "gone"}]},
+				"media_metadata": {
+					"one": {"status": "valid", "e": "Image", "s": {"u": "https://preview.redd.it/one.jpg?width=1080&amp;s=x"}},
+					"two": {"status": "valid", "e": "Image", "s": {"u": "https://preview.redd.it/two.png?width=640&amp;s=y"}},
+					"anim": {"status": "valid", "e": "AnimatedImage", "s": {"gif": "https://i.redd.it/anim.gif", "mp4": "https://preview.redd.it/anim.gif?format=mp4&amp;s=z"}},
+					"gone": {"status": "failed"}}}`,
+			wantItems: []visual.RedditMediaItem{
+				{URL: "https://i.redd.it/two.png", Type: "image"},
+				{URL: "https://i.redd.it/one.jpg", Type: "image"},
+				{URL: "https://preview.redd.it/anim.gif?format=mp4&s=z", Type: "gif"},
+			},
+			wantText: visual.RedditText{Title: "Cats & dogs", Body: "Body"},
+		},
+		{
+			name: "video",
+			post: `{"title": "Clip", "selftext": "", "url": "https://v.redd.it/vid", "is_video": true,
+				"secure_media": {"reddit_video": {"dash_url": "https://v.redd.it/vid/DASHPlaylist.mpd?a=1&amp;v=1", "hls_url": "https://v.redd.it/vid/HLSPlaylist.m3u8"}}}`,
+			wantItems: []visual.RedditMediaItem{{URL: "https://v.redd.it/vid/DASHPlaylist.mpd?a=1&v=1", Type: "video"}},
+			wantText:  visual.RedditText{Title: "Clip"},
+		},
+		{
+			name: "crosspost of a gallery",
+			post: `{"title": "Crossposted", "selftext": "", "url": "/r/x/comments/orig/", "crosspost_parent_list": [{
+				"title": "Original", "url": "https://www.reddit.com/gallery/orig",
+				"gallery_data": {"items": [{"media_id": "a"}]},
+				"media_metadata": {"a": {"status": "valid", "e": "Image", "s": {"u": "https://preview.redd.it/a.jpg?s=1"}}}}]}`,
+			wantItems: []visual.RedditMediaItem{{URL: "https://i.redd.it/a.jpg", Type: "image"}},
+			wantText:  visual.RedditText{Title: "Crossposted"},
+		},
+		{
 			name:     "text post",
-			output:   `[[2, {"title": "Question", "selftext": "Body text"}]]`,
-			wantText: "Question\n\nBody text",
+			post:     `{"title": "Question", "selftext": "A &lt; B", "url": "https://www.reddit.com/r/x/comments/q/question/", "is_self": true}`,
+			wantText: visual.RedditText{Title: "Question", Body: "A < B"},
 		},
 		{
 			name:     "link post",
-			output:   `[[2, {"title": "News", "selftext": ""}], [6, "https://example.com/article", {}]]`,
-			wantText: "News\n\nhttps://example.com/article",
+			post:     `{"title": "News", "selftext": "", "url": "https://example.com/article?a=1&amp;b=2", "is_self": false}`,
+			wantText: visual.RedditText{Title: "News", Body: "https://example.com/article?a=1&b=2"},
 		},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
-			items, text, err := visual.ParseRedditGalleryDL([]byte(test.output))
-			if err != nil || len(items) != 0 || text.String() != test.wantText {
-				t.Fatalf("ParseRedditGalleryDL() = %#v, %q, %v; want no items, %q, nil", items, text.String(), err, test.wantText)
+			items, text, err := visual.ParseRedditPostJSON(redditPage(test.post))
+			if err != nil {
+				t.Fatalf("ParseRedditPostJSON() error: %v", err)
+			}
+			if len(items) != len(test.wantItems) {
+				t.Fatalf("items = %#v, want %#v", items, test.wantItems)
+			}
+			for i := range items {
+				if items[i] != test.wantItems[i] {
+					t.Errorf("item %d = %#v, want %#v", i, items[i], test.wantItems[i])
+				}
+			}
+			if text != test.wantText {
+				t.Errorf("text = %#v, want %#v", text, test.wantText)
 			}
 		})
 	}
+}
 
-	if _, _, err := visual.ParseRedditGalleryDL([]byte(`[[2, {"title": ""}]]`)); err == nil {
-		t.Error("ParseRedditGalleryDL() with no media and no text returned no error")
+func TestParseRedditPostJSONRejectsOtherPages(t *testing.T) {
+	for _, page := range []string{`<html>blocked</html>`, `{"error": 403}`, `[]`, `[{"data": {"children": [{"kind": "t1", "data": {}}]}}]`} {
+		if _, _, err := visual.ParseRedditPostJSON([]byte(page)); err == nil {
+			t.Errorf("ParseRedditPostJSON(%q) returned no error", page)
+		}
 	}
 }
 

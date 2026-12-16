@@ -1,6 +1,7 @@
 package helpers
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -36,6 +37,24 @@ func RunTool(name string, args ...string) ([]byte, error) {
 // its error messages.
 func RunToolStdout(name string, args ...string) ([]byte, error) {
 	return runTool(false, name, args...)
+}
+
+// RunToolSplit is RunTool, but returns the tool's normal output and its error
+// messages separately, for tools that print data to one and logs to the other.
+func RunToolSplit(name string, args ...string) ([]byte, []byte, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), ToolTimeout)
+	defer cancel()
+
+	command := exec.CommandContext(ctx, name, args...)
+	command.WaitDelay = toolWaitDelay
+	var stdout, stderr bytes.Buffer
+	command.Stdout = &stdout
+	command.Stderr = &stderr
+	err := command.Run()
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		err = fmt.Errorf("%s did not finish within %s and was stopped", name, ToolTimeout)
+	}
+	return stdout.Bytes(), stderr.Bytes(), err
 }
 
 func runTool(withStderr bool, name string, args ...string) ([]byte, error) {

@@ -83,13 +83,27 @@ func RedditMedia(rawURL string) ([]RedditMediaItem, string, error) {
 // redditGalleryDLMedia lists a post's images with gallery-dl, without
 // downloading them, along with the post's text.
 func redditGalleryDLMedia(rawURL string, cookiesArgs []string) ([]RedditMediaItem, string, error) {
-	args := append([]string{"--dump-json"}, cookiesArgs...)
+	// --verbose puts gallery-dl's requests and warnings (such as skipped
+	// gallery items) on stderr, which is logged if no images are found.
+	args := append([]string{"--dump-json", "--verbose"}, cookiesArgs...)
 	args = append(args, rawURL)
-	output, err := helpers.RunToolStdout("gallery-dl", args...)
+	output, logs, err := helpers.RunToolSplit("gallery-dl", args...)
 	if err != nil {
-		return nil, "", fmt.Errorf("run gallery-dl: %w: %s", err, output)
+		return nil, "", fmt.Errorf("run gallery-dl: %w: %s", err, lastBytes(logs, 2000))
 	}
-	return ParseRedditGalleryDL(output)
+	items, text, err := ParseRedditGalleryDL(output)
+	if err != nil {
+		return nil, "", fmt.Errorf("%w; output: %s; log: %s", err, lastBytes(output, 500), lastBytes(logs, 2000))
+	}
+	return items, text, nil
+}
+
+// lastBytes returns the end of data, at most limit bytes, for error messages.
+func lastBytes(data []byte, limit int) string {
+	if len(data) > limit {
+		data = data[len(data)-limit:]
+	}
+	return strings.TrimSpace(string(data))
 }
 
 // ParseRedditGalleryDL reads gallery-dl --dump-json output for a Reddit post:

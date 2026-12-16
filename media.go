@@ -70,7 +70,9 @@ type urlMediaItem struct {
 type urlMediaPost struct {
 	platform string
 	items    []urlMediaItem
-	text     string
+	// title is shown in bold over the text, for sites whose posts have one.
+	title string
+	text  string
 	// downloadVideo saves a video item as a local file for upload. If it is
 	// nil, Telegram fetches videos by their URL like photos.
 	downloadVideo func(item urlMediaItem) (string, func(), error)
@@ -81,14 +83,15 @@ type urlMediaPost struct {
 // media as these sites show it. A post with text but no media is shown as the
 // text alone.
 func sendURLMediaPost(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, post urlMediaPost) {
-	captionHTML := helpers.MediaCaption(post.text)
+	captionHTML := helpers.TitledMediaCaption(post.title, post.text)
+	hasCaption := captionHTML != ""
 	if len(post.items) == 0 {
-		if post.text == "" {
+		if !hasCaption {
 			log.Printf("%s post has no media or text: chat_id=%d message_id=%d", post.platform, message.Chat.ID, message.MessageID)
 			failMediaStatus(bot, message, statusID)
 			return
 		}
-		editStatusHTML(bot, message.Chat.ID, statusID, helpers.TextPostQuote(post.text))
+		editStatusHTML(bot, message.Chat.ID, statusID, helpers.TitledTextPost(post.title, post.text))
 		log.Printf("%s text sent: chat_id=%d message_id=%d", post.platform, message.Chat.ID, message.MessageID)
 		return
 	}
@@ -123,7 +126,7 @@ func sendURLMediaPost(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID 
 			failMediaSendStatus(bot, message, statusID, err)
 			return
 		}
-		log.Printf("%s media sent: count=1 has_caption=%t chat_id=%d message_id=%d", post.platform, post.text != "", message.Chat.ID, message.MessageID)
+		log.Printf("%s media sent: count=1 has_caption=%t chat_id=%d message_id=%d", post.platform, hasCaption, message.Chat.ID, message.MessageID)
 		return
 	}
 
@@ -181,7 +184,7 @@ func sendURLMediaPost(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID 
 	if !flushPhotos() {
 		return
 	}
-	log.Printf("%s media sent: count=%d has_caption=%t chat_id=%d message_id=%d", post.platform, len(post.items), post.text != "", message.Chat.ID, message.MessageID)
+	log.Printf("%s media sent: count=%d has_caption=%t chat_id=%d message_id=%d", post.platform, len(post.items), hasCaption, message.Chat.ID, message.MessageID)
 	deleteMessage(bot, message.Chat.ID, statusID)
 }
 
@@ -262,7 +265,8 @@ func handleRedditMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID
 	sendURLMediaPost(bot, message, statusID, urlMediaPost{
 		platform: "Reddit",
 		items:    items,
-		text:     text,
+		title:    text.Title,
+		text:     text.Body,
 		// Reddit keeps video and audio apart, so yt-dlp downloads and joins them,
 		// from the video's playlist when known, else from the post.
 		downloadVideo: func(item urlMediaItem) (string, func(), error) {

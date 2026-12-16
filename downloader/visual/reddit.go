@@ -56,19 +56,19 @@ var ErrRedditRateLimited = errors.New("Reddit rate limit reached")
 
 var redditRateLimitPattern = regexp.MustCompile(`HTTP Error 429|Too Many Requests`)
 
-// RedditMedia returns a Reddit post's media and its text: the title, followed
-// by the body if the post has one, and the link of a link post.
+// RedditMedia returns a Reddit post's media and its title and body (for a link
+// post, the body ends with the link).
 //
 // Reddit limits how often the server may ask for posts, so each post is read
 // with a single request through gallery-dl. yt-dlp, which makes about three
 // requests per post and can't read galleries, is only a fallback.
-func RedditMedia(rawURL string) ([]RedditMediaItem, string, error) {
+func RedditMedia(rawURL string) ([]RedditMediaItem, RedditText, error) {
 	if err := ValidateRedditURL(rawURL); err != nil {
-		return nil, "", err
+		return nil, RedditText{}, err
 	}
 	cookiesArgs, cleanupCookies, err := helpers.YtDlpCookiesArgs()
 	if err != nil {
-		return nil, "", fmt.Errorf("configure Reddit cookies: %w", err)
+		return nil, RedditText{}, fmt.Errorf("configure Reddit cookies: %w", err)
 	}
 	defer cleanupCookies()
 
@@ -77,20 +77,20 @@ func RedditMedia(rawURL string) ([]RedditMediaItem, string, error) {
 		return items, text, nil
 	}
 	if errors.Is(galleryErr, ErrRedditRateLimited) {
-		return nil, "", galleryErr
+		return nil, RedditText{}, galleryErr
 	}
 
 	items, text, ytErr := redditYtDlpMedia(rawURL, cookiesArgs)
 	if ytErr != nil {
 		if errors.Is(ytErr, ErrRedditRateLimited) {
-			return nil, "", ytErr
+			return nil, RedditText{}, ytErr
 		}
-		return nil, "", fmt.Errorf("gallery-dl: %v; yt-dlp fallback: %w", galleryErr, ytErr)
+		return nil, RedditText{}, fmt.Errorf("gallery-dl: %v; yt-dlp fallback: %w", galleryErr, ytErr)
 	}
 	return items, text, nil
 }
 
-func redditYtDlpMedia(rawURL string, cookiesArgs []string) ([]RedditMediaItem, string, error) {
+func redditYtDlpMedia(rawURL string, cookiesArgs []string) ([]RedditMediaItem, RedditText, error) {
 	// --ignore-no-formats-error makes yt-dlp return a text post's title and body
 	// instead of failing with "No media found".
 	args := append([]string{"--dump-single-json", "--no-warnings", "--skip-download", "--ignore-no-formats-error"}, cookiesArgs...)
@@ -98,12 +98,12 @@ func redditYtDlpMedia(rawURL string, cookiesArgs []string) ([]RedditMediaItem, s
 	output, err := helpers.RunTool("yt-dlp", args...)
 	if err != nil {
 		if media, ok := RedditImageFromUnsupportedURL(output); ok {
-			return []RedditMediaItem{media}, "", nil
+			return []RedditMediaItem{media}, RedditText{}, nil
 		}
 		if redditRateLimitPattern.Match(output) {
-			return nil, "", fmt.Errorf("%w: yt-dlp: %s", ErrRedditRateLimited, lastBytes(output, 300))
+			return nil, RedditText{}, fmt.Errorf("%w: yt-dlp: %s", ErrRedditRateLimited, lastBytes(output, 300))
 		}
-		return nil, "", fmt.Errorf("inspect Reddit media with yt-dlp: %w: %s", err, output)
+		return nil, RedditText{}, fmt.Errorf("inspect Reddit media with yt-dlp: %w: %s", err, output)
 	}
 	return ParseRedditYTDlpMedia(output)
 }
@@ -114,21 +114,21 @@ const redditGalleryDLRateLimitLog = "rate limit"
 
 // redditGalleryDLMedia reads a post with gallery-dl, without downloading
 // anything.
-func redditGalleryDLMedia(rawURL string, cookiesArgs []string) ([]RedditMediaItem, string, error) {
+func redditGalleryDLMedia(rawURL string, cookiesArgs []string) ([]RedditMediaItem, RedditText, error) {
 	// --verbose puts gallery-dl's requests and warnings on stderr, which go into
 	// the error if the post can't be read.
 	args := append([]string{"--dump-json", "--verbose"}, cookiesArgs...)
 	args = append(args, rawURL)
 	output, logs, err := helpers.RunToolSplit(redditGalleryDLRateLimitLog, "gallery-dl", args...)
 	if errors.Is(err, helpers.ErrToolStopOutput) || redditRateLimitPattern.Match(output) {
-		return nil, "", fmt.Errorf("%w: gallery-dl: %s", ErrRedditRateLimited, lastBytes(logs, 500))
+		return nil, RedditText{}, fmt.Errorf("%w: gallery-dl: %s", ErrRedditRateLimited, lastBytes(logs, 500))
 	}
 	if err != nil {
-		return nil, "", fmt.Errorf("run gallery-dl: %w: %s", err, lastBytes(logs, 2000))
+		return nil, RedditText{}, fmt.Errorf("run gallery-dl: %w: %s", err, lastBytes(logs, 2000))
 	}
 	items, text, err := ParseRedditGalleryDL(output)
 	if err != nil {
-		return nil, "", fmt.Errorf("%w; output: %s; log: %s", err, lastBytes(output, 500), lastBytes(logs, 2000))
+		return nil, RedditText{}, fmt.Errorf("%w; output: %s; log: %s", err, lastBytes(output, 500), lastBytes(logs, 2000))
 	}
 	return items, text, nil
 }
@@ -146,10 +146,10 @@ func lastBytes(data []byte, limit int) string {
 // [6, url, post] for a link it would hand to another extractor. Videos are
 // "ytdl:" links to their DASH playlist on v.redd.it, returned without the
 // prefix. A post with text but no files (a text or link post) gives no media.
-func ParseRedditGalleryDL(output []byte) ([]RedditMediaItem, string, error) {
+func ParseRedditGalleryDL(output []byte) ([]RedditMediaItem, RedditText, error) {
 	var messages []json.RawMessage
 	if err := json.Unmarshal(output, &messages); err != nil {
-		return nil, "", fmt.Errorf("decode gallery-dl Reddit output: %w", err)
+		return nil, RedditText{}, fmt.Errorf("decode gallery-dl Reddit output: %w", err)
 	}
 
 	type post struct {
@@ -158,7 +158,8 @@ func ParseRedditGalleryDL(output []byte) ([]RedditMediaItem, string, error) {
 		Message  string `json:"message"`
 	}
 	var items []RedditMediaItem
-	var text, link string
+	var text RedditText
+	var link string
 	for _, raw := range messages {
 		var message []json.RawMessage
 		if err := json.Unmarshal(raw, &message); err != nil || len(message) < 2 {
@@ -172,10 +173,10 @@ func ParseRedditGalleryDL(output []byte) ([]RedditMediaItem, string, error) {
 		case -1: // an error
 			var failure post
 			_ = json.Unmarshal(message[1], &failure)
-			return nil, "", fmt.Errorf("gallery-dl: %s", failure.Message)
+			return nil, RedditText{}, fmt.Errorf("gallery-dl: %s", failure.Message)
 		case 2: // the post
 			var data post
-			if err := json.Unmarshal(message[1], &data); err == nil && text == "" {
+			if err := json.Unmarshal(message[1], &data); err == nil && text.IsEmpty() {
 				text = redditPostText(redditYTDlpEntry{Title: data.Title, Description: data.Selftext})
 			}
 		case 3: // a file
@@ -202,10 +203,10 @@ func ParseRedditGalleryDL(output []byte) ([]RedditMediaItem, string, error) {
 		}
 	}
 	if len(items) == 0 && link != "" && isHTTPURL(link) {
-		text = strings.TrimSpace(text + "\n\n" + link)
+		text.Body = strings.TrimSpace(text.Body + "\n\n" + link)
 	}
-	if len(items) == 0 && text == "" {
-		return nil, "", fmt.Errorf("gallery-dl found nothing in the Reddit post")
+	if len(items) == 0 && text.IsEmpty() {
+		return nil, RedditText{}, fmt.Errorf("gallery-dl found nothing in the Reddit post")
 	}
 	return items, text, nil
 }
@@ -276,10 +277,10 @@ type redditYTDlpEntry struct {
 	Description       string             `json:"description"`
 }
 
-func ParseRedditYTDlpMedia(output []byte) ([]RedditMediaItem, string, error) {
+func ParseRedditYTDlpMedia(output []byte) ([]RedditMediaItem, RedditText, error) {
 	var data redditYTDlpEntry
 	if err := json.Unmarshal(output, &data); err != nil {
-		return nil, "", fmt.Errorf("decode yt-dlp Reddit metadata: %w", err)
+		return nil, RedditText{}, fmt.Errorf("decode yt-dlp Reddit metadata: %w", err)
 	}
 
 	items := make([]RedditMediaItem, 0, len(data.Entries)+1)
@@ -289,27 +290,46 @@ func ParseRedditYTDlpMedia(output []byte) ([]RedditMediaItem, string, error) {
 	text := redditPostText(data)
 	if len(items) == 0 {
 		// A text post: yt-dlp found the post but nothing to download.
-		if text != "" && data.URL == "" && len(data.Formats) == 0 && len(data.Entries) == 0 {
+		if !text.IsEmpty() && data.URL == "" && len(data.Formats) == 0 && len(data.Entries) == 0 {
 			return nil, text, nil
 		}
-		return nil, "", fmt.Errorf("Reddit media URL not found")
+		return nil, RedditText{}, fmt.Errorf("Reddit media URL not found")
 	}
 	return items, text, nil
 }
 
-// redditPostText joins the post title and body, skipping empty parts and a
-// body that just repeats the title.
-func redditPostText(entry redditYTDlpEntry) string {
-	title := strings.TrimSpace(entry.Title)
-	body := strings.TrimSpace(entry.Description)
+// RedditText is a Reddit post's title and body, either of which may be empty.
+// The body of a link post is the link.
+type RedditText struct {
+	Title string
+	Body  string
+}
+
+// IsEmpty reports whether the post has neither a title nor a body.
+func (t RedditText) IsEmpty() bool {
+	return t.Title == "" && t.Body == ""
+}
+
+// String joins the title and body, separated by a blank line.
+func (t RedditText) String() string {
 	switch {
-	case body == "" || body == title:
-		return title
-	case title == "":
-		return body
+	case t.Body == "":
+		return t.Title
+	case t.Title == "":
+		return t.Body
 	default:
-		return title + "\n\n" + body
+		return t.Title + "\n\n" + t.Body
 	}
+}
+
+// redditPostText returns the post title and body, dropping a body that just
+// repeats the title.
+func redditPostText(entry redditYTDlpEntry) RedditText {
+	text := RedditText{Title: strings.TrimSpace(entry.Title), Body: strings.TrimSpace(entry.Description)}
+	if text.Body == text.Title {
+		text.Body = ""
+	}
+	return text
 }
 
 func collectRedditYTDlpMedia(entry redditYTDlpEntry, items *[]RedditMediaItem, seen map[string]bool) {

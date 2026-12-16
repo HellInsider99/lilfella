@@ -107,8 +107,8 @@ func TestParseRedditMediaText(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if text != test.want {
-				t.Errorf("text = %q, want %q", text, test.want)
+			if text.String() != test.want {
+				t.Errorf("text = %q, want %q", text.String(), test.want)
 			}
 		})
 	}
@@ -156,8 +156,8 @@ func TestParseRedditYTDlpMediaTextPost(t *testing.T) {
 	if len(items) != 0 {
 		t.Errorf("ParseRedditYTDlpMedia() items = %#v, want none", items)
 	}
-	if want := "What is your favourite book?\n\nMine is Dune."; text != want {
-		t.Errorf("ParseRedditYTDlpMedia() text = %q, want %q", text, want)
+	if want := (visual.RedditText{Title: "What is your favourite book?", Body: "Mine is Dune."}); text != want {
+		t.Errorf("ParseRedditYTDlpMedia() text = %#v, want %#v", text, want)
 	}
 }
 
@@ -193,8 +193,8 @@ func TestParseRedditGalleryDL(t *testing.T) {
 			t.Errorf("item %d = %#v, want %#v", i, items[i], want[i])
 		}
 	}
-	if text != "My cats\n\nThree of them" {
-		t.Errorf("ParseRedditGalleryDL() text = %q", text)
+	if want := (visual.RedditText{Title: "My cats", Body: "Three of them"}); text != want {
+		t.Errorf("ParseRedditGalleryDL() text = %#v, want %#v", text, want)
 	}
 }
 
@@ -223,8 +223,8 @@ func TestParseRedditGalleryDLTextAndLinkPosts(t *testing.T) {
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
 			items, text, err := visual.ParseRedditGalleryDL([]byte(test.output))
-			if err != nil || len(items) != 0 || text != test.wantText {
-				t.Fatalf("ParseRedditGalleryDL() = %#v, %q, %v; want no items, %q, nil", items, text, err, test.wantText)
+			if err != nil || len(items) != 0 || text.String() != test.wantText {
+				t.Fatalf("ParseRedditGalleryDL() = %#v, %q, %v; want no items, %q, nil", items, text.String(), err, test.wantText)
 			}
 		})
 	}

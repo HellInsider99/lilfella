@@ -1,6 +1,6 @@
 # Lilfella
 
-A Telegram bot that matches tracks across Spotify, Deezer, YouTube Music, and Apple Music. It can also download media from supported X/Twitter, Bluesky, Instagram, Reddit, YouTube Shorts, and TikTok links, including photo posts and carousels (sent as albums of up to 10, in post order). The Docker image includes yt-dlp, gallery-dl and ffmpeg.
+A Telegram bot that matches tracks across Spotify, Deezer, YouTube Music, and Apple Music. It can also download media from supported X/Twitter, Bluesky, Instagram, Threads, Reddit, YouTube Shorts, and TikTok links, including photo posts and carousels (sent as albums of up to 10, in post order). The Docker image includes yt-dlp, gallery-dl and ffmpeg. Threads posts are read by a second service, `scraper` (see [Threads scraper](#threads-scraper)).
 
 ## Run with Docker Compose
 
@@ -52,6 +52,40 @@ Logs are stored in the `bot-logs` Docker volume and remain available after `dock
 ```sh
 sudo docker compose down --volumes
 ```
+
+## Threads scraper
+
+yt-dlp and gallery-dl can't read Threads, and Meta's API doesn't serve other people's posts. So the `scraper/` folder holds a small TypeScript service that reads public Threads posts in headless Chromium (Playwright), logged out. It needs no account. Docker Compose builds and starts it next to the bot, with no published port: only the bot can reach it.
+
+### How it works
+
+1. The bot sends the post link to the scraper: `GET http://scraper:3000/threads?url=<post link>`.
+2. The scraper checks the link and rebuilds it as `https://www.threads.com/@user/post/CODE`, so the browser never opens anything other than a Threads post.
+3. It opens that page in a new, logged-out browser tab. Images, video, fonts and CSS are blocked: nothing needs to appear on screen, and the page loads faster without them.
+4. It reads the post from the data the page loads for itself, not from what the page shows:
+   - first from the JSON that Threads embeds in the HTML, in `<script type="application/json">` tags, for its own app to draw the page;
+   - if the post isn't there, from the page's own GraphQL responses for up to 6 seconds.
+
+   That data holds many posts (replies, suggestions), so the scraper picks the one whose `code` matches the link.
+5. From that post it takes the author, the text and the media in post order. For a video it takes the video file. For a photo it takes the largest original image. For a carousel it does the same for each item.
+6. It answers with JSON such as `{"author": "...", "text": "...", "items": [{"type": "photo", "url": "..."}]}`, or with an error code: `bad_url`, `not_found`, `timeout` or `internal`.
+7. The bot downloads each file itself, but only from Meta's CDNs (`*.cdninstagram.com`, `*.fbcdn.net`). It converts WebP photos to JPEG, shrinks large videos to Telegram's limit and sends them with the text above.
+
+Why it reads the data and not the page:
+
+- **Stable:** Threads' CSS class names are generated and change often. The data field names (`caption`, `carousel_media`, `video_versions`) change much less.
+- **Better media:** the data lists every size of every image, and direct video files. The visible page shows sized-down previews, and its videos often play from `blob:` links that can't be downloaded.
+- **Fast and testable:** nothing has to render. The parsing is plain functions over JSON, tested against saved posts without a browser.
+
+### Running it
+
+- It keeps one browser running, opens at most 2 posts at a time and remembers each post for 10 minutes. A post takes about 1.5–3 s; the same post again is instant.
+- Private posts, and posts Threads hides from logged-out visitors, fail with the usual error message.
+- View its log with `sudo docker compose logs -f scraper`. Each request is one line with the result and time.
+- When Threads changes its page data, the bot answers every Threads link with the error message, and the scraper log says `not_found`. The parser is `scraper/src/extractors/threads-parse.ts`. The page-loading part is `scraper/src/extractors/threads.ts`.
+- The scraper image is based on Microsoft's Playwright image, which already holds Node.js and the browsers. The server needs nothing besides Docker. The first build downloads about 2 GB, and the running browser uses a few hundred MB of memory.
+- The image tag in `scraper/Dockerfile` must match the `playwright` version in `scraper/package.json`. Upgrade both together.
+- To work on it locally: `cd scraper && npm install && npm test`. To run it outside Docker, also run `npx playwright install chromium` and `npm start`, and point the bot at it with `SCRAPER_URL` (default `http://localhost:3000`).
 
 ## Known issues
 

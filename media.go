@@ -248,6 +248,10 @@ func handleRedditMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID
 	media, text, err := visual.RedditMedia(rawURL)
 	if err != nil {
 		log.Printf("Reddit media resolution failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
+		if errors.Is(err, visual.ErrRedditRateLimited) {
+			editStatus(bot, message.Chat.ID, statusID, "⏳ Reddit тимчасово обмежив запити. Спробуйте за кілька хвилин 😕")
+			return
+		}
 		failMediaStatus(bot, message, statusID)
 		return
 	}
@@ -259,8 +263,12 @@ func handleRedditMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID
 		platform: "Reddit",
 		items:    items,
 		text:     text,
-		// Reddit keeps video and audio apart, so yt-dlp downloads and joins them.
-		downloadVideo: func(urlMediaItem) (string, func(), error) {
+		// Reddit keeps video and audio apart, so yt-dlp downloads and joins them,
+		// from the video's playlist when known, else from the post.
+		downloadVideo: func(item urlMediaItem) (string, func(), error) {
+			if visual.IsRedditVideoPlaylist(item.URL) {
+				return visual.RedditPlaylistVideo(item.URL)
+			}
 			return visual.RedditVideo(rawURL)
 		},
 	})

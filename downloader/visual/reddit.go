@@ -2,9 +2,11 @@ package visual
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
@@ -47,18 +49,48 @@ func ValidateRedditURL(rawURL string) error {
 	return nil
 }
 
+// ErrRedditRateLimited means Reddit refused a request with HTTP 429. Reddit
+// then blocks the server's requests for a few minutes, so trying another tool
+// right away only waits out the same block.
+var ErrRedditRateLimited = errors.New("Reddit rate limit reached")
+
+var redditRateLimitPattern = regexp.MustCompile(`HTTP Error 429|Too Many Requests`)
+
 // RedditMedia returns a Reddit post's media and its text: the title, followed
-// by the body if the post has one ("" if unavailable).
+// by the body if the post has one, and the link of a link post.
+//
+// Reddit limits how often the server may ask for posts, so each post is read
+// with a single request through gallery-dl. yt-dlp, which makes about three
+// requests per post and can't read galleries, is only a fallback.
 func RedditMedia(rawURL string) ([]RedditMediaItem, string, error) {
 	if err := ValidateRedditURL(rawURL); err != nil {
 		return nil, "", err
 	}
 	cookiesArgs, cleanupCookies, err := helpers.YtDlpCookiesArgs()
 	if err != nil {
-		return nil, "", fmt.Errorf("configure yt-dlp cookies: %w", err)
+		return nil, "", fmt.Errorf("configure Reddit cookies: %w", err)
 	}
 	defer cleanupCookies()
 
+	items, text, galleryErr := redditGalleryDLMedia(rawURL, cookiesArgs)
+	if galleryErr == nil {
+		return items, text, nil
+	}
+	if errors.Is(galleryErr, ErrRedditRateLimited) {
+		return nil, "", galleryErr
+	}
+
+	items, text, ytErr := redditYtDlpMedia(rawURL, cookiesArgs)
+	if ytErr != nil {
+		if errors.Is(ytErr, ErrRedditRateLimited) {
+			return nil, "", ytErr
+		}
+		return nil, "", fmt.Errorf("gallery-dl: %v; yt-dlp fallback: %w", galleryErr, ytErr)
+	}
+	return items, text, nil
+}
+
+func redditYtDlpMedia(rawURL string, cookiesArgs []string) ([]RedditMediaItem, string, error) {
 	// --ignore-no-formats-error makes yt-dlp return a text post's title and body
 	// instead of failing with "No media found".
 	args := append([]string{"--dump-single-json", "--no-warnings", "--skip-download", "--ignore-no-formats-error"}, cookiesArgs...)
@@ -68,26 +100,29 @@ func RedditMedia(rawURL string) ([]RedditMediaItem, string, error) {
 		if media, ok := RedditImageFromUnsupportedURL(output); ok {
 			return []RedditMediaItem{media}, "", nil
 		}
-		// yt-dlp can't read gallery (carousel) posts: it hands the post's
-		// reddit.com/gallery/ link to its generic extractor, which fails.
-		items, text, galleryErr := redditGalleryDLMedia(rawURL, cookiesArgs)
-		if galleryErr == nil {
-			return items, text, nil
+		if redditRateLimitPattern.Match(output) {
+			return nil, "", fmt.Errorf("%w: yt-dlp: %s", ErrRedditRateLimited, lastBytes(output, 300))
 		}
-		return nil, "", fmt.Errorf("inspect Reddit media with yt-dlp: %w: %s; gallery-dl fallback: %v", err, output, galleryErr)
+		return nil, "", fmt.Errorf("inspect Reddit media with yt-dlp: %w: %s", err, output)
 	}
-
 	return ParseRedditYTDlpMedia(output)
 }
 
-// redditGalleryDLMedia lists a post's images with gallery-dl, without
-// downloading them, along with the post's text.
+// redditGalleryDLRateLimitLog is what gallery-dl prints before it waits,
+// often for minutes, for Reddit's rate limit to reset.
+const redditGalleryDLRateLimitLog = "rate limit"
+
+// redditGalleryDLMedia reads a post with gallery-dl, without downloading
+// anything.
 func redditGalleryDLMedia(rawURL string, cookiesArgs []string) ([]RedditMediaItem, string, error) {
-	// --verbose puts gallery-dl's requests and warnings (such as skipped
-	// gallery items) on stderr, which is logged if no images are found.
+	// --verbose puts gallery-dl's requests and warnings on stderr, which go into
+	// the error if the post can't be read.
 	args := append([]string{"--dump-json", "--verbose"}, cookiesArgs...)
 	args = append(args, rawURL)
-	output, logs, err := helpers.RunToolSplit("gallery-dl", args...)
+	output, logs, err := helpers.RunToolSplit(redditGalleryDLRateLimitLog, "gallery-dl", args...)
+	if errors.Is(err, helpers.ErrToolStopOutput) || redditRateLimitPattern.Match(output) {
+		return nil, "", fmt.Errorf("%w: gallery-dl: %s", ErrRedditRateLimited, lastBytes(logs, 500))
+	}
 	if err != nil {
 		return nil, "", fmt.Errorf("run gallery-dl: %w: %s", err, lastBytes(logs, 2000))
 	}
@@ -107,7 +142,10 @@ func lastBytes(data []byte, limit int) string {
 }
 
 // ParseRedditGalleryDL reads gallery-dl --dump-json output for a Reddit post:
-// a list of messages, [2, post] for the post and [3, url, post] for each file.
+// a list of messages, [2, post] for the post, [3, url, post] for each file and
+// [6, url, post] for a link it would hand to another extractor. Videos are
+// "ytdl:" links to their DASH playlist on v.redd.it, returned without the
+// prefix. A post with text but no files (a text or link post) gives no media.
 func ParseRedditGalleryDL(output []byte) ([]RedditMediaItem, string, error) {
 	var messages []json.RawMessage
 	if err := json.Unmarshal(output, &messages); err != nil {
@@ -120,7 +158,7 @@ func ParseRedditGalleryDL(output []byte) ([]RedditMediaItem, string, error) {
 		Message  string `json:"message"`
 	}
 	var items []RedditMediaItem
-	var text string
+	var text, link string
 	for _, raw := range messages {
 		var message []json.RawMessage
 		if err := json.Unmarshal(raw, &message); err != nil || len(message) < 2 {
@@ -142,16 +180,32 @@ func ParseRedditGalleryDL(output []byte) ([]RedditMediaItem, string, error) {
 			}
 		case 3: // a file
 			var mediaURL string
-			if err := json.Unmarshal(message[1], &mediaURL); err != nil || !isHTTPURL(mediaURL) {
+			if err := json.Unmarshal(message[1], &mediaURL); err != nil {
+				continue
+			}
+			if videoURL, ok := strings.CutPrefix(mediaURL, "ytdl:"); ok {
+				if isHTTPURL(videoURL) {
+					items = append(items, RedditMediaItem{URL: videoURL, Type: helpers.MediaVideo})
+				}
+				continue
+			}
+			if !isHTTPURL(mediaURL) {
 				continue
 			}
 			if mediaType := redditGalleryDLMediaType(mediaURL); mediaType != "" {
 				items = append(items, RedditMediaItem{URL: mediaURL, Type: mediaType})
 			}
+		case 6: // a link post's link
+			if link == "" {
+				_ = json.Unmarshal(message[1], &link)
+			}
 		}
 	}
-	if len(items) == 0 {
-		return nil, "", fmt.Errorf("gallery-dl found no Reddit images")
+	if len(items) == 0 && link != "" && isHTTPURL(link) {
+		text = strings.TrimSpace(text + "\n\n" + link)
+	}
+	if len(items) == 0 && text == "" {
+		return nil, "", fmt.Errorf("gallery-dl found nothing in the Reddit post")
 	}
 	return items, text, nil
 }
@@ -349,11 +403,38 @@ func inferRedditMediaType(entry redditYTDlpEntry) string {
 	return helpers.MediaVideo
 }
 
+// RedditVideo downloads the video of a Reddit post with yt-dlp, which first
+// reads the post from Reddit. RedditPlaylistVideo avoids that request.
 func RedditVideo(rawURL string) (string, func(), error) {
 	if err := ValidateRedditURL(rawURL); err != nil {
 		return "", func() {}, err
 	}
+	return downloadRedditVideo(rawURL)
+}
 
+// RedditPlaylistVideo downloads a Reddit video from its DASH or HLS playlist on
+// v.redd.it, Reddit's video server, without asking Reddit for the post again.
+func RedditPlaylistVideo(playlistURL string) (string, func(), error) {
+	if !IsRedditVideoPlaylist(playlistURL) {
+		return "", func() {}, fmt.Errorf("not a v.redd.it video playlist: %s", playlistURL)
+	}
+	return downloadRedditVideo(playlistURL)
+}
+
+// IsRedditVideoPlaylist reports whether rawURL is a video playlist on v.redd.it.
+func IsRedditVideoPlaylist(rawURL string) bool {
+	parsed, err := url.Parse(rawURL)
+	if err != nil || parsed.Scheme != "https" || !strings.EqualFold(parsed.Hostname(), "v.redd.it") {
+		return false
+	}
+	switch strings.ToLower(path.Ext(parsed.Path)) {
+	case ".mpd", ".m3u8":
+		return true
+	}
+	return false
+}
+
+func downloadRedditVideo(rawURL string) (string, func(), error) {
 	cookiesArgs, cleanupCookies, err := helpers.YtDlpCookiesArgs()
 	if err != nil {
 		return "", func() {}, fmt.Errorf("configure yt-dlp cookies: %w", err)

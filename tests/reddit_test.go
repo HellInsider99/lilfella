@@ -173,7 +173,7 @@ func TestParseRedditGalleryDL(t *testing.T) {
 		[3, "https://i.redd.it/one.jpg", {"num": 1, "extension": "jpg"}],
 		[3, "https://i.redd.it/two.png", {"num": 2, "extension": "png"}],
 		[3, "https://i.redd.it/three.gif", {"num": 3, "extension": "gif"}],
-		[3, "ytdl:https://v.redd.it/xyz", {"num": 4}]
+		[3, "ytdl:https://v.redd.it/xyz/DASHPlaylist.mpd?a=1", {"num": 4}]
 	]`)
 	items, text, err := visual.ParseRedditGalleryDL(output)
 	if err != nil {
@@ -183,6 +183,7 @@ func TestParseRedditGalleryDL(t *testing.T) {
 		{URL: "https://i.redd.it/one.jpg", Type: "image"},
 		{URL: "https://i.redd.it/two.png", Type: "image"},
 		{URL: "https://i.redd.it/three.gif", Type: "gif"},
+		{URL: "https://v.redd.it/xyz/DASHPlaylist.mpd?a=1", Type: "video"},
 	}
 	if len(items) != len(want) {
 		t.Fatalf("ParseRedditGalleryDL() items = %#v, want %#v", items, want)
@@ -201,5 +202,49 @@ func TestParseRedditGalleryDLError(t *testing.T) {
 	output := []byte(`[[-1, {"error": "AbortExtraction", "message": "blocked"}]]`)
 	if _, _, err := visual.ParseRedditGalleryDL(output); err == nil {
 		t.Fatal("ParseRedditGalleryDL() with an error message returned no error")
+	}
+}
+
+func TestParseRedditGalleryDLTextAndLinkPosts(t *testing.T) {
+	tests := []struct {
+		name, output, wantText string
+	}{
+		{
+			name:     "text post",
+			output:   `[[2, {"title": "Question", "selftext": "Body text"}]]`,
+			wantText: "Question\n\nBody text",
+		},
+		{
+			name:     "link post",
+			output:   `[[2, {"title": "News", "selftext": ""}], [6, "https://example.com/article", {}]]`,
+			wantText: "News\n\nhttps://example.com/article",
+		},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			items, text, err := visual.ParseRedditGalleryDL([]byte(test.output))
+			if err != nil || len(items) != 0 || text != test.wantText {
+				t.Fatalf("ParseRedditGalleryDL() = %#v, %q, %v; want no items, %q, nil", items, text, err, test.wantText)
+			}
+		})
+	}
+
+	if _, _, err := visual.ParseRedditGalleryDL([]byte(`[[2, {"title": ""}]]`)); err == nil {
+		t.Error("ParseRedditGalleryDL() with no media and no text returned no error")
+	}
+}
+
+func TestIsRedditVideoPlaylist(t *testing.T) {
+	tests := map[string]bool{
+		"https://v.redd.it/abc/DASHPlaylist.mpd?a=1&v=1&f=sd": true,
+		"https://v.redd.it/abc/HLSPlaylist.m3u8":              true,
+		"https://v.redd.it/abc":                               false,
+		"https://example.com/abc/DASHPlaylist.mpd":            false,
+		"http://v.redd.it/abc/DASHPlaylist.mpd":               false,
+	}
+	for rawURL, want := range tests {
+		if got := visual.IsRedditVideoPlaylist(rawURL); got != want {
+			t.Errorf("IsRedditVideoPlaylist(%q) = %t, want %t", rawURL, got, want)
+		}
 	}
 }

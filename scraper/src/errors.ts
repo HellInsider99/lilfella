@@ -2,6 +2,9 @@
 export const errorStatus = {
   bad_url: 400,
   not_found: 404,
+  // Threads hides the post from logged-out visitors ("This content isn't
+  // available to everyone"), as it does for age-restricted posts.
+  restricted: 403,
   timeout: 504,
   internal: 500,
 } as const;

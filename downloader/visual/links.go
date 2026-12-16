@@ -10,7 +10,7 @@ import (
 var (
 	twitterURLPattern   = regexp.MustCompile(`https?://(?:www\.)?(?:x\.com|twitter\.com|vxtwitter\.com)/[^\s]+`)
 	blueskyURLPattern   = regexp.MustCompile(`https?://(?:www\.)?bsky\.app/profile/[^/\s]+/post/[A-Za-z0-9]+`)
-	threadsURLPattern   = regexp.MustCompile(`https?://(?:www\.)?threads\.(?:com|net)/@[A-Za-z0-9._]+/post/[A-Za-z0-9_-]+[^\s]*`)
+	threadsURLPattern   = regexp.MustCompile(`https?://(?:www\.)?threads\.(?:com|net)/(?:@[A-Za-z0-9._]+/post|share)/[A-Za-z0-9_-]+[^\s]*`)
 	instagramURLPattern = regexp.MustCompile(`https?://(?:(?:www|m)\.)?instagram\.com/(?:reels?|p)/[^\s]+`)
 	redditURLPattern    = regexp.MustCompile(`https?://(?:(?:www|old|new)\.)?reddit\.com/(?:r/[^/\s]+/(?:comments|s|gallery)/[^\s]+)[^\s]*|https?://redd\.it/[A-Za-z0-9]+[^\s]*`)
 	shortsURLPattern    = regexp.MustCompile(`https?://(?:www\.)?(?:youtube\.com/shorts|music\.youtube\.com/shorts)/[^\s?]+`)

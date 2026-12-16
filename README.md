@@ -68,7 +68,7 @@ yt-dlp and gallery-dl can't read Threads, and Meta's API doesn't serve other peo
 
    That data holds many posts (replies, suggestions), so the scraper picks the one whose `code` matches the link.
 5. From that post it takes the author, the text and the media in post order. For a video it takes the video file. For a photo it takes the largest original image. For a carousel it does the same for each item.
-6. It answers with JSON such as `{"author": "...", "text": "...", "items": [{"type": "photo", "url": "..."}]}`, or with an error code: `bad_url`, `not_found`, `timeout` or `internal`.
+6. It answers with JSON such as `{"author": "...", "text": "...", "items": [{"type": "photo", "url": "..."}]}`, or with an error code: `bad_url`, `not_found`, `restricted`, `timeout` or `internal`.
 7. The bot downloads each file itself, but only from Meta's CDNs (`*.cdninstagram.com`, `*.fbcdn.net`). It converts WebP photos to JPEG, shrinks large videos to Telegram's limit and sends them with the text above.
 
 Why it reads the data and not the page:
@@ -80,7 +80,8 @@ Why it reads the data and not the page:
 ### Running it
 
 - It keeps one browser running, opens at most 2 posts at a time and remembers each post for 10 minutes. A post takes about 1.5–3 s; the same post again is instant.
-- Private posts, and posts Threads hides from logged-out visitors, fail with the usual error message.
+- Share links (`threads.com/share/…`) are redirects to a post. The bot follows them itself, accepting only Threads post or share links on the way, then reads the post as usual.
+- Private posts, and posts Threads hides from logged-out visitors, fail with the usual error message. The second kind is age-restricted or sensitive posts, where Threads shows "This content isn't available to everyone"; the scraper log then says `restricted`. Reading those would need a logged-in session.
 - View its log with `sudo docker compose logs -f scraper`. Each request is one line with the result and time.
 - When Threads changes its page data, the bot answers every Threads link with the error message, and the scraper log says `not_found`. The parser is `scraper/src/extractors/threads-parse.ts`. The page-loading part is `scraper/src/extractors/threads.ts`.
 - The scraper image is based on Microsoft's Playwright image, which already holds Node.js and the browsers. The server needs nothing besides Docker. The first build downloads about 2 GB, and the running browser uses a few hundred MB of memory.

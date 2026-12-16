@@ -8,6 +8,8 @@ const NAVIGATION_TIMEOUT_MS = 20_000;
 // How long to wait for the page's own GraphQL requests when the post was not
 // in the first HTML.
 const NETWORK_WAIT_MS = 6_000;
+// The page Threads shows instead of a post that "isn't available to everyone".
+const RESTRICTED_MARKER = 'BarcelonaGeoBlockedErrorRoot';
 
 // fetchThreadsPost opens a public Threads post logged out and reads it from the
 // data the page loads for itself: first the JSON embedded in the HTML, then the
@@ -49,6 +51,10 @@ export async function fetchThreadsPost(rawUrl: string): Promise<Post> {
       } catch {
         // A script that isn't valid JSON.
       }
+    }
+
+    if (scripts.some((script) => script.includes(RESTRICTED_MARKER))) {
+      throw new ScrapeError('restricted', "Threads doesn't show this post to logged-out visitors");
     }
 
     let timer: NodeJS.Timeout | undefined;

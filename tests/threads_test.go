@@ -37,6 +37,8 @@ func TestFindDownloadableMediaThreads(t *testing.T) {
 	tests := []struct{ text, wantURL string }{
 		{"look https://www.threads.com/@zuck/post/DIE2cjxy0hO", "https://www.threads.com/@zuck/post/DIE2cjxy0hO"},
 		{"(https://www.threads.net/@nasa/post/DgqUeutEh_9?xmt=abc).", "https://www.threads.net/@nasa/post/DgqUeutEh_9?xmt=abc"},
+		{"https://www.threads.com/share/_2KN0xqW1", "https://www.threads.com/share/_2KN0xqW1"},
+		{"see threads.net: https://threads.net/share/_2KN0xqW1!", "https://threads.net/share/_2KN0xqW1"},
 	}
 	for _, test := range tests {
 		gotURL, gotType, ok := visual.FindDownloadableMedia(test.text)
@@ -89,6 +91,48 @@ func TestParseThreadsScraperResponseErrors(t *testing.T) {
 		_, err := visual.ParseThreadsScraperResponse(test.status, []byte(test.body))
 		if err == nil || !strings.Contains(err.Error(), test.wantErr) {
 			t.Errorf("%s: error = %v, want one containing %q", test.name, err, test.wantErr)
+		}
+	}
+}
+
+func TestIsThreadsShareURL(t *testing.T) {
+	for _, rawURL := range []string{"https://www.threads.com/share/_2KN0xqW1", "https://threads.net/share/_2KN0xqW1/"} {
+		if !visual.IsThreadsShareURL(rawURL) {
+			t.Errorf("IsThreadsShareURL(%q) = false, want true", rawURL)
+		}
+	}
+	for _, rawURL := range []string{
+		"https://www.threads.com/@zuck/post/DIE2cjxy0hO",
+		"https://www.threads.com/share/",
+		"https://evil.com/share/_2KN0xqW1",
+		"https://www.threads.com/share/a/b",
+	} {
+		if visual.IsThreadsShareURL(rawURL) {
+			t.Errorf("IsThreadsShareURL(%q) = true, want false", rawURL)
+		}
+	}
+}
+
+func TestThreadsShareRedirectTarget(t *testing.T) {
+	const share = "https://www.threads.com/share/_2KN0xqW1"
+	good := map[string]string{
+		"https://www.threads.com/@vavrykdima/post/DhAn7ZiiEzt?xmt=abc&slof=1": "https://www.threads.com/@vavrykdima/post/DhAn7ZiiEzt?xmt=abc&slof=1",
+		"/@vavrykdima/post/DhAn7ZiiEzt":                                       "https://www.threads.com/@vavrykdima/post/DhAn7ZiiEzt",
+		"https://www.threads.com/share/_2KN0xqW1":                             "https://www.threads.com/share/_2KN0xqW1",
+	}
+	for location, want := range good {
+		got, err := visual.ThreadsShareRedirectTarget(share, location)
+		if err != nil || got != want {
+			t.Errorf("ThreadsShareRedirectTarget(%q) = %q, %v; want %q, nil", location, got, err, want)
+		}
+	}
+	for _, location := range []string{
+		"https://evil.com/@vavrykdima/post/DhAn7ZiiEzt",
+		"https://www.threads.com/login",
+		"//evil.com/share/_2KN0xqW1",
+	} {
+		if got, err := visual.ThreadsShareRedirectTarget(share, location); err == nil {
+			t.Errorf("ThreadsShareRedirectTarget(%q) = %q, want an error", location, got)
 		}
 	}
 }

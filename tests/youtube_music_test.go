@@ -178,3 +178,44 @@ func TestYouTubeMusicLinkIsMusicWithoutAPI(t *testing.T) {
 		t.Fatal("IsMusicURL() without an API key = nil error for a youtube.com link, want an error")
 	}
 }
+
+func TestYouTubeVideoTrackName(t *testing.T) {
+	tests := []struct {
+		name         string
+		videoTitle   string
+		channelTitle string
+		wantTitle    string
+		wantArtist   string
+	}{
+		{name: "topic track", videoTitle: "The Perfect", channelTitle: "Gesaffelstein - Topic", wantTitle: "The Perfect", wantArtist: "Gesaffelstein"},
+		{name: "topic track title with a dash", videoTitle: "Song - Remastered 2011", channelTitle: "Artist - Topic", wantTitle: "Song - Remastered 2011", wantArtist: "Artist"},
+		{name: "vevo music video", videoTitle: "Gesaffelstein - The Perfect (Official Visualizer)", channelTitle: "GesaffelsteinVEVO", wantTitle: "The Perfect (Official Visualizer)", wantArtist: "Gesaffelstein"},
+		{name: "collaboration on the left", videoTitle: "Artist & Guest - Song (Official Video)", channelTitle: "Artist", wantTitle: "Song (Official Video)", wantArtist: "Artist & Guest"},
+		{name: "artist on the right", videoTitle: "Song - Artist", channelTitle: "Artist", wantTitle: "Song", wantArtist: "Artist"},
+		{name: "label channel", videoTitle: "Artist - Song", channelTitle: "Some Label", wantTitle: "Song", wantArtist: "Artist"},
+		{name: "no dash", videoTitle: "Song (Official Video)", channelTitle: "ArtistVEVO", wantTitle: "Song (Official Video)", wantArtist: "Artist"},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			gotTitle, gotArtist := audio.YouTubeVideoTrackName(test.videoTitle, test.channelTitle)
+			if gotTitle != test.wantTitle || gotArtist != test.wantArtist {
+				t.Fatalf("YouTubeVideoTrackName() = %q, %q; want %q, %q", gotTitle, gotArtist, test.wantTitle, test.wantArtist)
+			}
+		})
+	}
+}
+
+// TestYouTubeMusicVideoMatchesTrack is the music video YouTube Music opens in
+// video mode, matched against Deezer's search results for it.
+func TestYouTubeMusicVideoMatchesTrack(t *testing.T) {
+	title, artist := audio.YouTubeVideoTrackName("Gesaffelstein - The Perfect (Official Visualizer)", "GesaffelsteinVEVO")
+	results := []audio.TrackResult{
+		{Title: "The Perfect", Artist: "Gesaffelstein", DurationMs: 145_000, URL: "https://www.deezer.com/track/1"},
+		{Title: "The Perfect x I Was Never There (live)", Artist: "Gesaffelstein", DurationMs: 415_000, URL: "https://www.deezer.com/track/2"},
+	}
+	match := audio.FindBestMatchForSource(146_000, audio.CleanTrackTitle(title), audio.CleanArtistName(artist), audio.YouTubeMusicName, results)
+	if match == nil || match.URL != results[0].URL {
+		t.Fatalf("FindBestMatchForSource() = %+v, want %s", match, results[0].URL)
+	}
+}

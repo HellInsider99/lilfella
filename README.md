@@ -120,6 +120,8 @@ A YouTube video and a YouTube Music track share the same video IDs, so a song ca
 
 Any other video is ignored in groups. In a private chat, the bot replies that it is a video, not a track. The uploader picks the category, so an occasional non-music video still gets through, and a music video uploaded under another category is missed. The rule is `YouTubeVideoIsMusic` in `downloader/audio/youtube_music.go`.
 
+YouTube Music's video mode links to the track's music video, not to the audio track: a different video ID, usually on the artist's VEVO or own channel and titled "Artist - Title (Official Video)". For videos not on a Topic channel, `YouTubeVideoTrackName` drops "VEVO" from the channel name and splits the artist off the title, so the track can be found on the other platforms. The duration check still applies, so a music video with a long intro or outro is not matched (see [YouTube matches can miss tracks](#youtube-matches-can-miss-tracks)).
+
 ### Duplicated code
 
 Several parts of the code are near-copies of each other. A change to one copy must be repeated in the others:

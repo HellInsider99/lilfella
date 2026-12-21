@@ -53,6 +53,7 @@ type youtubeOEmbedResponse struct {
 var youtubeTrackDelimiterPattern = regexp.MustCompile(`\s+[-·]\s+`)
 var youtubeTopicSuffixPattern = regexp.MustCompile(`(?i)\s*-\s*topic\s*$`)
 var youtubeReleasePrefixPattern = regexp.MustCompile(`(?i)^release\s*-\s*`)
+var youtubeVEVOSuffixPattern = regexp.MustCompile(`(?i)\s*vevo$`)
 
 func ParseYouTubeTrackName(rawTitle, fallbackArtist string) (string, string) {
 	parts := youtubeTrackDelimiterPattern.Split(strings.TrimSpace(rawTitle), 2)
@@ -108,7 +109,7 @@ func (platform *YouTubePlatform) TrackFromURL(trackURL string) (Track, error) {
 
 	track, primaryErr := platform.videoTrack(videoID)
 	if primaryErr == nil && strings.TrimSpace(track.Title) != "" && (!YouTubeArtistLooksSuspicious(track.Artist) || youtubeArtistIsTopicChannel(track.Artist)) {
-		track.Artist = CleanYouTubeArtistName(track.Artist)
+		track.Title, track.Artist = YouTubeVideoTrackName(track.Title, track.Artist)
 		return track, nil
 	}
 	if primaryErr != nil {
@@ -220,7 +221,37 @@ func CleanYouTubeArtistName(artist string) string {
 	cleaned := strings.TrimSpace(artist)
 	cleaned = youtubeTopicSuffixPattern.ReplaceAllString(cleaned, "")
 	cleaned = youtubeReleasePrefixPattern.ReplaceAllString(cleaned, "")
+	cleaned = youtubeVEVOSuffixPattern.ReplaceAllString(cleaned, "")
 	return strings.TrimSpace(cleaned)
+}
+
+// YouTubeVideoTrackName returns the track title and artist of a YouTube video
+// from its title and channel name. Topic channels already give the bare track
+// title. Other channels, such as an artist's VEVO channel, usually title a
+// music video "Artist - Title (Official Video)": the artist part is split off,
+// so the title can be matched on other platforms. When neither side of the
+// title names the channel, the left side is taken as the artist, as in that
+// common form.
+func YouTubeVideoTrackName(videoTitle, channelTitle string) (string, string) {
+	artist := CleanYouTubeArtistName(channelTitle)
+	if youtubeArtistIsTopicChannel(channelTitle) {
+		return videoTitle, artist
+	}
+	parts := youtubeTrackDelimiterPattern.Split(strings.TrimSpace(videoTitle), 2)
+	if len(parts) != 2 {
+		return videoTitle, artist
+	}
+	left := strings.TrimSpace(parts[0])
+	right := strings.TrimSpace(parts[1])
+	if left == "" || right == "" {
+		return videoTitle, artist
+	}
+
+	cleanArtist := CleanArtistName(artist)
+	if CalculateSimilarity(cleanArtist, CleanArtistName(right)) > 80.0 {
+		return left, right
+	}
+	return right, left
 }
 
 func (platform *YouTubePlatform) trackFromOEmbed(trackURL, videoID string) (Track, error) {
@@ -248,7 +279,8 @@ func (platform *YouTubePlatform) trackFromOEmbed(trackURL, videoID string) (Trac
 	if err != nil {
 		return Track{}, fmt.Errorf("get duration for oEmbed fallback: %w", err)
 	}
-	return Track{Title: metadata.Title, Artist: CleanYouTubeArtistName(metadata.AuthorName), DurationMs: duration}, nil
+	title, artist := YouTubeVideoTrackName(metadata.Title, metadata.AuthorName)
+	return Track{Title: title, Artist: artist, DurationMs: duration}, nil
 }
 
 func ExtractYouTubeVideoID(rawURL string) (string, error) {

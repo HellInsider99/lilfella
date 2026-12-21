@@ -51,13 +51,13 @@ func TestFindDownloadableMediaThreads(t *testing.T) {
 	}
 }
 
-func TestParseThreadsScraperResponse(t *testing.T) {
+func TestParseScraperResponse(t *testing.T) {
 	body := `{"author":"mosseri","text":" Spotlight \n","items":[
 		{"type":"photo","url":"https://scontent-iev1-1.cdninstagram.com/v/a.jpg?sig=1"},
 		{"type":"video","url":"https://video.xx.fbcdn.net/o1/v/b.mp4?sig=2"}]}`
-	post, err := visual.ParseThreadsScraperResponse(http.StatusOK, []byte(body))
+	post, err := visual.ParseScraperResponse(http.StatusOK, []byte(body))
 	if err != nil {
-		t.Fatalf("ParseThreadsScraperResponse returned %v", err)
+		t.Fatalf("ParseScraperResponse returned %v", err)
 	}
 	if post.Author != "mosseri" || post.Text != "Spotlight" {
 		t.Errorf("author, text = %q, %q; want %q, %q", post.Author, post.Text, "mosseri", "Spotlight")
@@ -66,13 +66,13 @@ func TestParseThreadsScraperResponse(t *testing.T) {
 		t.Fatalf("items = %+v, want a photo then a video", post.Items)
 	}
 
-	textOnly, err := visual.ParseThreadsScraperResponse(http.StatusOK, []byte(`{"author":"zuck","text":"hi","items":[]}`))
+	textOnly, err := visual.ParseScraperResponse(http.StatusOK, []byte(`{"author":"zuck","text":"hi","items":[]}`))
 	if err != nil || textOnly.Text != "hi" || len(textOnly.Items) != 0 {
 		t.Errorf("text-only post = %+v, %v", textOnly, err)
 	}
 }
 
-func TestParseThreadsScraperResponseErrors(t *testing.T) {
+func TestParseScraperResponseErrors(t *testing.T) {
 	tests := []struct {
 		name    string
 		status  int
@@ -82,13 +82,13 @@ func TestParseThreadsScraperResponseErrors(t *testing.T) {
 		{"not found", http.StatusNotFound, `{"error":"not_found"}`, "not_found"},
 		{"no error code", http.StatusBadGateway, `<html>`, "unknown"},
 		{"bad json", http.StatusOK, `{`, "decode"},
-		{"unknown type", http.StatusOK, `{"items":[{"type":"audio","url":"https://a.cdninstagram.com/x"}]}`, "unknown Threads media type"},
-		{"foreign host", http.StatusOK, `{"items":[{"type":"photo","url":"https://evil.com/x.jpg"}]}`, "unexpected Threads media URL"},
-		{"look-alike host", http.StatusOK, `{"items":[{"type":"photo","url":"https://cdninstagram.com.evil.com/x.jpg"}]}`, "unexpected Threads media URL"},
-		{"plain http", http.StatusOK, `{"items":[{"type":"photo","url":"http://a.cdninstagram.com/x.jpg"}]}`, "unexpected Threads media URL"},
+		{"unknown type", http.StatusOK, `{"items":[{"type":"audio","url":"https://a.cdninstagram.com/x"}]}`, "unknown scraped media type"},
+		{"foreign host", http.StatusOK, `{"items":[{"type":"photo","url":"https://evil.com/x.jpg"}]}`, "unexpected scraped media URL"},
+		{"look-alike host", http.StatusOK, `{"items":[{"type":"photo","url":"https://cdninstagram.com.evil.com/x.jpg"}]}`, "unexpected scraped media URL"},
+		{"plain http", http.StatusOK, `{"items":[{"type":"photo","url":"http://a.cdninstagram.com/x.jpg"}]}`, "unexpected scraped media URL"},
 	}
 	for _, test := range tests {
-		_, err := visual.ParseThreadsScraperResponse(test.status, []byte(test.body))
+		_, err := visual.ParseScraperResponse(test.status, []byte(test.body))
 		if err == nil || !strings.Contains(err.Error(), test.wantErr) {
 			t.Errorf("%s: error = %v, want one containing %q", test.name, err, test.wantErr)
 		}

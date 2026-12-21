@@ -5,6 +5,8 @@ export const errorStatus = {
   // Threads hides the post from logged-out visitors ("This content isn't
   // available to everyone"), as it does for age-restricted posts.
   restricted: 403,
+  // The site sent the browser to its login page instead of the post.
+  login_required: 401,
   timeout: 504,
   internal: 500,
 } as const;

@@ -1,7 +1,8 @@
 import { errors as playwrightErrors } from 'playwright';
 import { withPage } from '../browser.js';
 import { ScrapeError } from '../errors.js';
-import { findPost, parseJSON, parseThreadsUrl, toPost } from './threads-parse.js';
+import { parseJSON } from './json.js';
+import { findPost, parseThreadsUrl, toPost } from './threads-parse.js';
 import type { Post } from './types.js';
 
 const NAVIGATION_TIMEOUT_MS = 20_000;

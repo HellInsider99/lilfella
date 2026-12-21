@@ -1,5 +1,7 @@
 import type { MediaItem, Post } from './types.js';
 
+export { parseJSON } from './json.js';
+
 const HOST_PATTERN = /^(?:www\.)?threads\.(?:com|net)$/i;
 const POST_PATH_PATTERN = /^\/@([A-Za-z0-9._]+)\/post\/([A-Za-z0-9_-]+)\/?$/;
 
@@ -55,12 +57,6 @@ export function findPost(data: unknown, code: string): RawPost | null {
     }
   }
   return null;
-}
-
-// parseJSON reads a JSON body, dropping the "for (;;);" guard Meta sometimes
-// puts in front.
-export function parseJSON(text: string): unknown {
-  return JSON.parse(text.replace(/^for \(;;\);/, ''));
 }
 
 function largestImage(media: RawMedia): string | undefined {

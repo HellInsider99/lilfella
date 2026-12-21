@@ -1,0 +1,90 @@
+[
+ {
+  "require": [
+   [
+    "ScheduledServerJS",
+    "handle",
+    null,
+    [
+     {
+      "__bbox": {
+       "require": [
+        [
+         "RelayPrefetchedStreamCache",
+         "next",
+         [],
+         [
+          "adp",
+          {
+           "__bbox": {
+            "result": {
+             "data": {
+              "video": {
+               "id": "1906640910336701",
+               "creation_story": {
+                "__typename": null,
+                "id": "UzpfSTEwMDA2ODc4ODE1NDUwMDpWSzoxOTA2NjQwOTEwMzM2NzAx",
+                "message": {
+                 "text": "Укрпошта взяли приклад з Наді та Дантеса 💛❤️"
+                },
+                "attachments": [
+                 {
+                  "styles": {
+                   "attachment": {
+                    "media": {
+                     "__typename": "Video",
+                     "id": "1906640910336701"
+                    }
+                   }
+                  }
+                 },
+                 {
+                  "styles": {
+                   "attachment": {}
+                  }
+                 }
+                ],
+                "short_form_video_context": {
+                 "playback_video": {
+                  "__typename": null,
+                  "id": "1906640910336701",
+                  "videoDeliveryLegacyFields": {
+                   "browser_native_hd_url": "https://video-iev1-1.xx.fbcdn.net/o1/v/t2/f2/m366/AQPQ_t-ClhvxW8LPqhvxDbCTHA1Et63lePfEKCUWZmRvENyvt7XEBRDXsVyS5yIWQqONJJWcMjnx_k4gupFt3gNuB-VIX2EDscLtD8v7Sodbcw.mp4?sig=test",
+                   "browser_native_sd_url": "https://video-iev1-1.xx.fbcdn.net/o1/v/t2/f2/m412/AQPxuXyxb3e8zHCL7Tfcd3O_8-8k6ZgnnkGXl6TUGzLEwZrpQlMPwlN3gJ8tiOqt0VYqHmC_5BauHDwh5oH0HcoDqNIZJC6CsRkmGNsjAg.mp4?sig=test"
+                  }
+                 }
+                }
+               }
+              },
+              "viewer": {
+               "lasso_blue_feed": {
+                "edges": [
+                 {
+                  "node": {
+                   "short_form_video_context": {
+                    "playback_video": {
+                     "__typename": "Video",
+                     "videoDeliveryLegacyFields": {
+                      "browser_native_hd_url": "https://video.xx.fbcdn.net/decoy.mp4?sig=test"
+                     }
+                    }
+                   }
+                  }
+                 }
+                ]
+               }
+              }
+             }
+            }
+           }
+          }
+         ]
+        ]
+       ]
+      }
+     }
+    ]
+   ]
+  ]
+ }
+]

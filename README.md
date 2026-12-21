@@ -1,6 +1,6 @@
 # Lilfella
 
-A Telegram bot that matches tracks across Spotify, Deezer, YouTube Music, and Apple Music. It can also download media from supported X/Twitter, Bluesky, Instagram, Threads, Reddit, YouTube Shorts, and TikTok links, including photo posts and carousels (sent as albums of up to 10, in post order). The Docker image includes yt-dlp, gallery-dl and ffmpeg. Threads posts are read by a second service, `scraper` (see [Threads scraper](#threads-scraper)).
+A Telegram bot that matches tracks across Spotify, Deezer, YouTube Music, and Apple Music. It can also download media from supported X/Twitter, Bluesky, Instagram, Threads, Facebook, Reddit, YouTube Shorts, and TikTok links, including photo posts and carousels (sent as albums of up to 10, in post order). The Docker image includes yt-dlp, gallery-dl and ffmpeg. Threads and Facebook posts are read by a second service, `scraper` (see [Scraper (Threads and Facebook)](#scraper-threads-and-facebook)).
 
 ## Run with Docker Compose
 
@@ -53,37 +53,52 @@ Logs are stored in the `bot-logs` Docker volume and remain available after `dock
 sudo docker compose down --volumes
 ```
 
-## Threads scraper
+## Scraper (Threads and Facebook)
 
-yt-dlp and gallery-dl can't read Threads, and Meta's API doesn't serve other people's posts. So the `scraper/` folder holds a small TypeScript service that reads public Threads posts in headless Chromium (Playwright), logged out. It needs no account. Docker Compose builds and starts it next to the bot, with no published port: only the bot can reach it.
+yt-dlp and gallery-dl can't read Threads or most Facebook posts, and Meta's APIs don't serve other people's posts. So the `scraper/` folder holds a small TypeScript service that reads public posts in headless Chromium (Playwright), logged out. It needs no account. Docker Compose builds and starts it next to the bot, with no published port: only the bot can reach it.
+
+Each site has an extractor in `scraper/src/extractors/`: a `<site>.ts` file that loads the page and a `<site>-parse.ts` file that reads the post out of the page data. The bot asks `GET http://scraper:3000/<site>?url=<link>`, with `<site>` being `threads` or `facebook`.
 
 ### How it works
 
-1. The bot sends the post link to the scraper: `GET http://scraper:3000/threads?url=<post link>`.
-2. The scraper checks the link and rebuilds it as `https://www.threads.com/@user/post/CODE`, so the browser never opens anything other than a Threads post.
-3. It opens that page in a new, logged-out browser tab. Images, video, fonts and CSS are blocked: nothing needs to appear on screen, and the page loads faster without them.
-4. It reads the post from the data the page loads for itself, not from what the page shows:
-   - first from the JSON that Threads embeds in the HTML, in `<script type="application/json">` tags, for its own app to draw the page;
-   - if the post isn't there, from the page's own GraphQL responses for up to 6 seconds.
-
-   That data holds many posts (replies, suggestions), so the scraper picks the one whose `code` matches the link.
-5. From that post it takes the author, the text and the media in post order. For a video it takes the video file. For a photo it takes the largest original image. For a carousel it does the same for each item.
-6. It answers with JSON such as `{"author": "...", "text": "...", "items": [{"type": "photo", "url": "..."}]}`, or with an error code: `bad_url`, `not_found`, `restricted`, `timeout` or `internal`.
-7. The bot downloads each file itself, but only from Meta's CDNs (`*.cdninstagram.com`, `*.fbcdn.net`). It converts WebP photos to JPEG, shrinks large videos to Telegram's limit and sends them with the text above.
+1. The bot sends the link to the scraper.
+2. The scraper checks the link and rebuilds it on the site's main address, so the browser only ever opens a post page of that site. Other links, such as profiles, are refused.
+3. It opens the page in a new, logged-out browser tab. Images, video, fonts and CSS are blocked: nothing needs to appear on screen, and the page loads faster without them.
+4. It reads the post from the data the page loads for itself, not from what the page shows: the JSON the site embeds in the HTML, in `<script type="application/json">` tags, and the page's own GraphQL responses.
+5. That data also holds other posts (replies, suggestions, related posts), so the scraper picks the one the link is about. Threads and Facebook mark it differently, as described below.
+6. From that post it takes the author, the text and the media in post order: for a video the video file, for a photo the largest image, and for several the same for each.
+7. It answers with JSON such as `{"author": "...", "text": "...", "items": [{"type": "photo", "url": "..."}]}`, or with an error code: `bad_url`, `not_found`, `restricted`, `login_required`, `timeout` or `internal`.
+8. The bot downloads each file itself, but only from Meta's CDNs (`*.cdninstagram.com`, `*.fbcdn.net`). It converts WebP photos to JPEG, shrinks large videos to Telegram's limit and sends them with the text above.
 
 Why it reads the data and not the page:
 
-- **Stable:** Threads' CSS class names are generated and change often. The data field names (`caption`, `carousel_media`, `video_versions`) change much less.
+- **Stable:** Meta's CSS class names are generated and change often. The data field names (`caption`, `carousel_media`, `attachments`, `browser_native_hd_url`) change much less.
 - **Better media:** the data lists every size of every image, and direct video files. The visible page shows sized-down previews, and its videos often play from `blob:` links that can't be downloaded.
-- **Fast and testable:** nothing has to render. The parsing is plain functions over JSON, tested against saved posts without a browser.
+- **Fast and testable:** nothing has to render. The parsing is plain functions over JSON, tested against saved real posts (`scraper/test/fixtures/`) without a browser.
+
+### Threads
+
+- Links: `threads.com/@user/post/CODE` and `threads.net/...`. Share links (`threads.com/share/…`) are plain redirects to a post. The bot follows them itself, accepting only Threads post or share links on the way.
+- The post is the one whose `code` matches the link, found in the embedded JSON, or else in the GraphQL responses within 6 seconds.
+- Age-restricted or sensitive posts show "This content isn't available to everyone" to logged-out visitors. The scraper log then says `restricted`; reading them would need a logged-in session.
+
+### Facebook
+
+- Links: share links from the app (`facebook.com/share/p/…`, `/share/r/…`, `/share/v/…`, `/share/…`), reels (`/reel/ID`), page and profile posts (`/NAME/posts/…`, `story.php`, `permalink.php`), videos (`/NAME/videos/…`, `/watch?v=`), photos (`/photo/?fbid=`, `photo.php`), group posts and `fb.watch` links, on `www.`, `m.` or `web.facebook.com`. The list is in both `downloader/visual/facebook.go` and `scraper/src/extractors/facebook-parse.ts`; change them together.
+- Share links redirect inside the page, so the scraper opens them in the browser like any other link and keeps looking for the post for up to 10 seconds.
+- Each kind of page keeps its post in a different place:
+  - post: `data.node_v2`, with photos under `attachments`;
+  - reel: `data.video.creation_story`, with the video under `short_form_video_context`;
+  - video: `data.video.story`, with the text in another object with the same id;
+  - photo: `data.currMedia`, with the text in another object with the same id. The page also loads the next photo of the album, so the scraper takes the one whose id is the `fbid` of the link.
+- Videos are the HD file when there is one, else SD. Both have sound.
+- Posts in private groups or with limited audiences, and anything Facebook shows only to logged-in visitors, fail with the usual error message. The scraper log then says `not_found`, or `login_required` if Facebook redirected to its login page.
 
 ### Running it
 
-- It keeps one browser running, opens at most 2 posts at a time and remembers each post for 10 minutes. A post takes about 1.5–3 s; the same post again is instant.
-- Share links (`threads.com/share/…`) are redirects to a post. The bot follows them itself, accepting only Threads post or share links on the way, then reads the post as usual.
-- Private posts, and posts Threads hides from logged-out visitors, fail with the usual error message. The second kind is age-restricted or sensitive posts, where Threads shows "This content isn't available to everyone"; the scraper log then says `restricted`. Reading those would need a logged-in session.
-- View its log with `sudo docker compose logs -f scraper`. Each request is one line with the result and time.
-- When Threads changes its page data, the bot answers every Threads link with the error message, and the scraper log says `not_found`. The parser is `scraper/src/extractors/threads-parse.ts`. The page-loading part is `scraper/src/extractors/threads.ts`.
+- It keeps one browser running, opens at most 2 posts at a time and remembers each post for 10 minutes. A post takes about 0.5–3.5 s; the same post again is instant.
+- View its log with `sudo docker compose logs -f scraper`. Each request is one line with the site, the result and the time.
+- When a site changes its page data, the bot answers its links with the error message, and the scraper log says `not_found`. The fix goes in that site's `-parse.ts` file.
 - The scraper image is based on Microsoft's Playwright image, which already holds Node.js and the browsers. The server needs nothing besides Docker. The first build downloads about 2 GB, and the running browser uses a few hundred MB of memory.
 - The image tag in `scraper/Dockerfile` must match the `playwright` version in `scraper/package.json`. Upgrade both together.
 - To work on it locally: `cd scraper && npm install && npm test`. To run it outside Docker, also run `npx playwright install chromium` and `npm start`, and point the bot at it with `SCRAPER_URL` (default `http://localhost:3000`).
@@ -102,6 +117,7 @@ Several parts of the code are near-copies of each other. A change to one copy mu
 
 - **`TwitterMediaItem`, `RedditMediaItem` and `BlueskyMediaItem`** (`downloader/visual/`) are the same `{URL, Type}` struct under three names. `media.go` converts each to `urlMediaItem` and sends them all with `sendURLMediaPost`.
 - **yt-dlp video downloads** in TikTok, Reddit, Instagram and YouTube Shorts (`downloader/visual/`) repeat the same steps: create a temp folder, run yt-dlp, find the `.mp4`, shrink it to fit Telegram's 50 MB limit.
+- **Facebook link list**: the link shapes the bot treats as one Facebook post are listed in both `downloader/visual/facebook.go` (to pick links out of messages) and `scraper/src/extractors/facebook-parse.ts` (to refuse anything else before opening a page).
 - **Track matching** (`downloader/audio/`): `FindBestMatchForSource` and `FindBestAppleMusicMatchForSource` differ only in the allowed duration difference (10 s and 15 s). The duration-difference calculation is written out five times across `matching.go` and `applemusic.go`.
 
 ### Only 3 messages are handled at a time

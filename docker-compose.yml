@@ -4,6 +4,8 @@ services:
       context: .
     restart: unless-stopped
     init: true
+    depends_on:
+      - scraper
     environment:
       TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:?Set TELEGRAM_BOT_TOKEN in .env}
       SPOTIFY_CLIENT_ID: ${SPOTIFY_CLIENT_ID:-}
@@ -11,10 +13,19 @@ services:
       YOUTUBE_API_KEY: ${YOUTUBE_API_KEY:-}
       YTDLP_COOKIES_FILE: /run/secrets/reddit-cookies.txt
       INSTAGRAM_COOKIES_FILE: /run/secrets/instagram-cookies.txt
+      SCRAPER_URL: http://scraper:3000
     volumes:
       - bot-logs:/app/logs
       - ./reddit-cookies.txt:/run/secrets/reddit-cookies.txt:ro
       - ./instagram-cookies.txt:/run/secrets/instagram-cookies.txt:ro
+
+  # Reads Threads and Facebook posts in a headless browser for the bot. It has no published
+  # port: only the bot reaches it, over the Compose network.
+  scraper:
+    build:
+      context: ./scraper
+    restart: unless-stopped
+    init: true
 
 volumes:
   bot-logs:

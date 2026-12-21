@@ -19,7 +19,7 @@ const durationToleranceMs = 10_000
 var (
 	trackFeatureGroupPattern  = regexp.MustCompile(`(?i)\s*[\[(](?:feat|ft|with|prod)\.?\s+[^\])]+[\])]`)
 	trackFeatureSuffixPattern = regexp.MustCompile(`(?i)\s+-\s+(?:feat|ft|with|prod)\.?\s+.*$`)
-	trackNoiseGroupPattern    = regexp.MustCompile(`(?i)\s*(?:\((?:official|video|audio|lyrics|topic|vevo)[^)]*\)|\[(?:official|video|audio|lyrics|topic|vevo)[^\]]*\])`)
+	trackNoiseGroupPattern    = regexp.MustCompile(`(?i)\s*(?:\((?:official|video|audio|lyrics|topic|vevo|visuali[sz]er)[^)]*\)|\[(?:official|video|audio|lyrics|topic|vevo|visuali[sz]er)[^\]]*\])`)
 	trackNoisePattern         = regexp.MustCompile(`(?i)\b(?:official\s+video|music\s+video|lyrics|audio|topic)\b`)
 	artistNoisePattern        = regexp.MustCompile(`(?i)(?:\s*-\s*topic\b|\btopic\b|\bvevo\b|\bofficial\b)`)
 	artistDelimiterPattern    = regexp.MustCompile(`(?i)\s*(?:&|,|\band\b|\bx\b|\bvs\.?|\bfeat\.?|\bft\.?)\s*`)

@@ -21,6 +21,38 @@ func findSourcePlatform(text string, platforms []audio.Platform) (audio.Platform
 	return nil, false
 }
 
+// musicLinkChecker is a Platform whose links can point at things other than
+// music: a YouTube link can be any video.
+type musicLinkChecker interface {
+	IsMusicURL(rawURL string) (bool, error)
+}
+
+// isMusicLink reports whether sourceURL is worth matching as a track. Links of
+// platforms that only hold music always are. When the link is not music, or
+// the check fails, the bot stays silent in groups and replies in private chats.
+func isMusicLink(bot *tgbotapi.BotAPI, message *tgbotapi.Message, source audio.Platform, sourceURL string, isGroup bool) bool {
+	checker, ok := source.(musicLinkChecker)
+	if !ok {
+		return true
+	}
+	isMusic, err := checker.IsMusicURL(sourceURL)
+	if err != nil {
+		log.Printf("music link check failed: platform=%q chat_id=%d message_id=%d: %v", source.Name(), message.Chat.ID, message.MessageID, err)
+		if !isGroup {
+			sendReply(bot, message, "❌ Не вдалося прочитати трек 😕")
+		}
+		return false
+	}
+	if !isMusic {
+		log.Printf("link is not music, skipped: platform=%q chat_id=%d message_id=%d", source.Name(), message.Chat.ID, message.MessageID)
+		if !isGroup {
+			sendReply(bot, message, "❌ Схоже, це відео, а не трек 😕")
+		}
+		return false
+	}
+	return true
+}
+
 func handleMessage(bot *tgbotapi.BotAPI, message *tgbotapi.Message, platforms []audio.Platform, isGroup bool) {
 	log.Printf("music link processing started: chat_id=%d message_id=%d group=%t", message.Chat.ID, message.MessageID, isGroup)
 	source, ok := findSourcePlatform(message.Text, platforms)
@@ -34,6 +66,9 @@ func handleMessage(bot *tgbotapi.BotAPI, message *tgbotapi.Message, platforms []
 	log.Printf("music source identified: platform=%q chat_id=%d message_id=%d", source.Name(), message.Chat.ID, message.MessageID)
 
 	sourceURL, _ := source.ExtractURL(message.Text)
+	if !isMusicLink(bot, message, source, sourceURL, isGroup) {
+		return
+	}
 	status := tgbotapi.NewMessage(message.Chat.ID, "⏳ Посилання отримано. Визначаю трек...")
 	status.DisableNotification = true
 	if isGroup {

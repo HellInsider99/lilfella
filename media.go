@@ -33,6 +33,10 @@ func handleDownloadableMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, ra
 		handleBlueskyMedia(bot, message, statusMessage.MessageID, rawURL)
 	case visual.LinkInstagram:
 		handleInstagramMedia(bot, message, statusMessage.MessageID, rawURL)
+	case visual.LinkThreads:
+		handleScrapedMedia(bot, message, statusMessage.MessageID, "Threads", rawURL, visual.ThreadsMedia)
+	case visual.LinkFacebook:
+		handleScrapedMedia(bot, message, statusMessage.MessageID, "Facebook", rawURL, visual.FacebookMedia)
 	case visual.LinkReddit:
 		handleRedditMedia(bot, message, statusMessage.MessageID, rawURL)
 	case visual.LinkYouTubeShorts:
@@ -243,6 +247,35 @@ func handleInstagramMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statu
 		return
 	}
 	log.Printf("Instagram media sent: count=%d has_caption=%t chat_id=%d message_id=%d", len(post.Items), post.Description != "", message.Chat.ID, message.MessageID)
+}
+
+// handleScrapedMedia sends the photos and videos of a post read by the scraper
+// service (Threads, Facebook), with its text above them as those sites show
+// it, or the text alone if it has no media.
+func handleScrapedMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, platform, rawURL string, fetch func(string) (visual.ScrapedMedia, func(), error)) {
+	post, cleanup, err := fetch(rawURL)
+	if err != nil {
+		log.Printf("%s download failed: chat_id=%d message_id=%d: %v", platform, message.Chat.ID, message.MessageID, err)
+		failMediaStatus(bot, message, statusID)
+		return
+	}
+	defer cleanup()
+	if len(post.Items) == 0 {
+		if post.Text == "" {
+			log.Printf("%s post has no media or text: chat_id=%d message_id=%d", platform, message.Chat.ID, message.MessageID)
+			failMediaStatus(bot, message, statusID)
+			return
+		}
+		editStatusHTML(bot, message.Chat.ID, statusID, helpers.TextPostQuote(post.Text))
+		log.Printf("%s text sent: chat_id=%d message_id=%d", platform, message.Chat.ID, message.MessageID)
+		return
+	}
+	if err := deliverMediaFiles(bot, message, statusID, post.Items, captionAbove(helpers.MediaCaption(post.Text))); err != nil {
+		log.Printf("%s media send failed: chat_id=%d message_id=%d: %v", platform, message.Chat.ID, message.MessageID, err)
+		failMediaStatus(bot, message, statusID)
+		return
+	}
+	log.Printf("%s media sent: count=%d has_caption=%t chat_id=%d message_id=%d", platform, len(post.Items), post.Text != "", message.Chat.ID, message.MessageID)
 }
 
 // handleRedditMedia sends the images and videos of a Reddit post, or its

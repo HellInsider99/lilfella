@@ -1,0 +1,130 @@
+[
+ {
+  "require": [
+   [
+    "ScheduledServerJS",
+    "handle",
+    null,
+    [
+     {
+      "__bbox": {
+       "require": [
+        [
+         "RelayPrefetchedStreamCache",
+         "next",
+         [],
+         [
+          "adp",
+          {
+           "__bbox": {
+            "result": {
+             "data": {
+              "video": {
+               "id": "1196498732708107",
+               "story": {
+                "attachments": [
+                 {
+                  "media": {
+                   "__typename": "Video",
+                   "id": "1196498732708107",
+                   "videoDeliveryLegacyFields": {
+                    "browser_native_hd_url": "https://video-iev1-1.xx.fbcdn.net/o1/v/t2/f2/m366/AQON_mcV9kkkT4iyzSqQTRZVYxFDwN2lCZ7LP6KLCeJkAiPD4hTvji15hLdd_eoCarDsO1Nz4m_WUb7Ak3xXLNefQOBtZC0nccC86jBuzh3ZOg.mp4?sig=test",
+                    "browser_native_sd_url": "https://video-iev1-1.xx.fbcdn.net/o1/v/t2/f2/m412/AQNN2_L8UQMpnNoZR0cRj0kgmtjKaRT4AUwoCC56d-L-lp2pYRN5OmiUe1l9UvgTnpgxTtBNeEvFg9A_bC0b-ZnfsGQHpN7FwaON1f4jRA.mp4?sig=test"
+                   }
+                  }
+                 }
+                ]
+               }
+              }
+             }
+            }
+           }
+          }
+         ]
+        ]
+       ]
+      }
+     }
+    ]
+   ]
+  ]
+ },
+ {
+  "require": [
+   [
+    "ScheduledServerJS",
+    "handle",
+    null,
+    [
+     {
+      "__bbox": {
+       "require": [
+        [
+         "RelayPrefetchedStreamCache",
+         "next",
+         [],
+         [
+          "adp",
+          {
+           "__bbox": {
+            "result": {
+             "data": {
+              "id": "999",
+              "creation_story": {
+               "message": {
+                "text": "decoy other video"
+               }
+              }
+             }
+            }
+           }
+          }
+         ]
+        ]
+       ]
+      }
+     }
+    ]
+   ]
+  ]
+ },
+ {
+  "require": [
+   [
+    "ScheduledServerJS",
+    "handle",
+    null,
+    [
+     {
+      "__bbox": {
+       "require": [
+        [
+         "RelayPrefetchedStreamCache",
+         "next",
+         [],
+         [
+          "adp",
+          {
+           "__bbox": {
+            "result": {
+             "data": {
+              "id": "1196498732708107",
+              "creation_story": {
+               "message": {
+                "text": "As December arrives, 2026 comes to a close. Here’s what’s up in the sky as we wrap up the year:\n- Our planet gives Europa Clipper a boost\n- The Geminids decorate the night\n- The winter solstice occurs on Dec. 21\n\nhttps://go.nasa.gov/48SS10I"
+               }
+              }
+             }
+            }
+           }
+          }
+         ]
+        ]
+       ]
+      }
+     }
+    ]
+   ]
+  ]
+ }
+]

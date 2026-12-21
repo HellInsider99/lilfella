@@ -1,0 +1,208 @@
+[
+ {
+  "require": [
+   [
+    "ScheduledServerJS",
+    "handle",
+    null,
+    [
+     {
+      "__bbox": {
+       "require": [
+        [
+         "RelayPrefetchedStreamCache",
+         "next",
+         [],
+         [
+          "adp",
+          {
+           "__bbox": {
+            "result": {
+             "data": {
+              "profile_logged_out_permalink_cards": [
+               {
+                "recent_posts": [
+                 {
+                  "__typename": "Story",
+                  "message": {
+                   "text": "decoy related post"
+                  },
+                  "attachments": [
+                   {
+                    "styles": {
+                     "attachment": {
+                      "media": {
+                       "__typename": "Photo",
+                       "id": "1",
+                       "photo_image": {
+                        "uri": "https://scontent.xx.fbcdn.net/decoy.jpg?sig=test",
+                        "width": 10,
+                        "height": 10
+                       }
+                      }
+                     }
+                    }
+                   }
+                  ]
+                 }
+                ]
+               }
+              ]
+             }
+            }
+           }
+          }
+         ]
+        ]
+       ]
+      }
+     }
+    ]
+   ]
+  ]
+ },
+ {
+  "require": [
+   [
+    "ScheduledServerJS",
+    "handle",
+    null,
+    [
+     {
+      "__bbox": {
+       "require": [
+        [
+         "RelayPrefetchedStreamCache",
+         "next",
+         [],
+         [
+          "adp",
+          {
+           "__bbox": {
+            "result": {
+             "data": {
+              "node_v2": {
+               "__typename": "Story",
+               "id": "UzpfSTEwMDA2MDcxMjk5Mzg3MDoxODUyNDU2OTQ2Nzg4MDU0OjE4NTI0NTY5NDY3ODgwNTQ=",
+               "actors": [
+                {
+                 "name": "МХП-Урожайна країна"
+                }
+               ],
+               "attachments": [
+                {
+                 "styles": {
+                  "attachment": {
+                   "all_subattachments": {
+                    "count": 5,
+                    "nodes": [
+                     {
+                      "media": {
+                       "__typename": "Photo",
+                       "id": "1852452953455120",
+                       "viewer_image": {
+                        "uri": "https://scontent-iev1-1.xx.fbcdn.net/v/t39.99422-6/933195534_1002159985946316_5803946538164323827_n.png?sig=test",
+                        "width": 1080,
+                        "height": 1080
+                       },
+                       "image": {
+                        "uri": "https://scontent-iev1-1.xx.fbcdn.net/v/t39.99422-6/933195534_1002159985946316_5803946538164323827_n.png?sig=test",
+                        "width": 1080,
+                        "height": 1080
+                       }
+                      }
+                     },
+                     {
+                      "media": {
+                       "__typename": "Photo",
+                       "id": "1852453003455115",
+                       "viewer_image": {
+                        "uri": "https://scontent-iev1-1.xx.fbcdn.net/v/t39.99422-6/933037171_2948608005520788_6445328004672565007_n.png?sig=test",
+                        "width": 1152,
+                        "height": 2048
+                       },
+                       "image": {
+                        "uri": "https://scontent-iev1-1.xx.fbcdn.net/v/t39.99422-6/933037171_2948608005520788_6445328004672565007_n.png?sig=test",
+                        "width": 720,
+                        "height": 1280
+                       }
+                      }
+                     },
+                     {
+                      "media": {
+                       "__typename": "Photo",
+                       "id": "1852453030121779",
+                       "viewer_image": {
+                        "uri": "https://scontent-iev1-1.xx.fbcdn.net/v/t39.99422-6/936204169_2188302552056568_8354963389954723239_n.png?sig=test",
+                        "width": 2048,
+                        "height": 1152
+                       },
+                       "image": {
+                        "uri": "https://scontent-iev1-1.xx.fbcdn.net/v/t39.99422-6/936204169_2188302552056568_8354963389954723239_n.png?sig=test",
+                        "width": 1280,
+                        "height": 720
+                       }
+                      }
+                     },
+                     {
+                      "media": {
+                       "__typename": "Photo",
+                       "id": "1852452970121785",
+                       "viewer_image": {
+                        "uri": "https://scontent-iev1-1.xx.fbcdn.net/v/t39.99422-6/938851127_2264185831646943_6445281473405806128_n.png?sig=test",
+                        "width": 1152,
+                        "height": 2048
+                       },
+                       "image": {
+                        "uri": "https://scontent-iev1-1.xx.fbcdn.net/v/t39.99422-6/938851127_2264185831646943_6445281473405806128_n.png?sig=test",
+                        "width": 720,
+                        "height": 1280
+                       }
+                      }
+                     },
+                     {
+                      "media": {
+                       "__typename": "Photo",
+                       "id": "1852453016788447",
+                       "viewer_image": {
+                        "uri": "https://scontent-iev1-1.xx.fbcdn.net/v/t39.99422-6/931884743_1004311489041905_5124439900101670599_n.png?sig=test",
+                        "width": 2048,
+                        "height": 1543
+                       },
+                       "image": {
+                        "uri": "https://scontent-iev1-1.xx.fbcdn.net/v/t39.99422-6/931884743_1004311489041905_5124439900101670599_n.png?sig=test",
+                        "width": 1274,
+                        "height": 960
+                       }
+                      }
+                     }
+                    ]
+                   }
+                  }
+                 }
+                }
+               ],
+               "comet_sections": {
+                "content": {
+                 "story": {
+                  "message": {
+                   "text": "🚌 Роменська громада (Роменська Міська Рада) отримала другий автобус для пасажирських перевезень.\n\nЙого передали спільно Фонд \"МХП-Громаді\" та наше підприємство МХП-Урожайна країна. На придбання спрямували 4,4 млн грн. Перший автобус громада отримала в червні.\n\nЗавдяки оновленню громадського транспорту жителям буде зручніше діставатися до роботи, навчальних закладів і лікарень.\n\n💬 «Ми багато років співпрацюємо з Роменською громадою. Тут живуть наші працівники, пайовики та їхні родини, тому нам небайдуже, як розвивається місцева інфраструктура та наскільки вона відповідає їхнім потребам. Цінність нашого партнерства – у конкретних справах, які приносять реальну користь людям», – зазначив Сергій Ніколаєв, директор «МХП-Урожайна країна».\n\nЗагалом цього року на обидва автобуси спрямували 8,8 млн грн. Фонд і підприємство також разом реалізували соціальні проєкти в громаді та долучилися до розроблення її стратегії розвитку до 2034 року.\n\n#МХП_Допомагає"
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         ]
+        ]
+       ]
+      }
+     }
+    ]
+   ]
+  ]
+ }
+]

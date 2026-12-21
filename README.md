@@ -103,13 +103,22 @@ Why it reads the data and not the page:
 - The image tag in `scraper/Dockerfile` must match the `playwright` version in `scraper/package.json`. Upgrade both together.
 - To work on it locally: `cd scraper && npm install && npm test`. To run it outside Docker, also run `npx playwright install chromium` and `npm start`, and point the bot at it with `SCRAPER_URL` (default `http://localhost:3000`).
 
-## Known issues
+## Known quircs
 
 ### YouTube matches can miss tracks
 
 When the bot looks for a Spotify, Deezer or Apple Music track on YouTube, it skips any video whose length differs from the track by more than 10 seconds. Official music videos often run 20–60 seconds longer than the album version because of intros and outros, so they are skipped. The bot then uses the next search result that fits, usually the plain audio upload. If none of the 10 search results fits, the reply has no YouTube Music link and no audio file.
 
 If this happens too often, raise the tolerance for YouTube only (`durationToleranceMs` in `downloader/audio/matching.go` is shared with the Spotify and Deezer matching). Do not remove the check: without it, the bot links to the wrong video whenever a title matches.
+
+### Which YouTube links count as music
+
+A YouTube video and a YouTube Music track share the same video IDs, so a song can be shared as a `youtube.com` link and any video can be opened on `music.youtube.com`. The bot treats `music.youtube.com` links as music. For `youtube.com/watch` and `youtu.be` links, it asks the YouTube API about the video and counts it as music when:
+
+- YouTube generated it from a release (an "Artist - Topic" channel, or a description starting with "Provided to YouTube by"), or
+- its category is Music and it runs 15 minutes or less.
+
+Any other video is ignored in groups. In a private chat, the bot replies that it is a video, not a track. The uploader picks the category, so an occasional non-music video still gets through, and a music video uploaded under another category is missed. The rule is `YouTubeVideoIsMusic` in `downloader/audio/youtube_music.go`.
 
 ### Duplicated code
 

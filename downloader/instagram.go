@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-var instagramPostPathPattern = regexp.MustCompile(`^/(?:reels?|p)/([A-Za-z0-9_-]+)/?$`)
+var instagramPostPathPattern = regexp.MustCompile(`^/(?:reels?|p)/([A-Za-z0-9_-]+)/?$|^/share(?:/(?:reel|reels|p|r))?/([A-Za-z0-9_-]+)/?$`)
 
 // InstagramPost is the downloaded media of a post in post order, plus the
 // post's caption (empty if it has none or it could not be read).
@@ -148,10 +148,16 @@ func instagramShortcode(rawURL string) string {
 	}
 
 	match := instagramPostPathPattern.FindStringSubmatch(parsed.Path)
-	if len(match) < 2 {
+	if len(match) == 0 {
 		return ""
 	}
-	return match[1]
+	if match[1] != "" {
+		return match[1]
+	}
+	if len(match) > 2 {
+		return match[2]
+	}
+	return ""
 }
 
 func findFileWithExtension(root, extension string) (string, error) {

@@ -40,6 +40,20 @@ func TestFindDownloadableMedia(t *testing.T) {
 			wantFound: true,
 		},
 		{
+			name:      "Instagram share reel URL",
+			text:      "https://www.instagram.com/share/reel/ABC123/?igsh=abc",
+			wantURL:   "https://www.instagram.com/share/reel/ABC123/?igsh=abc",
+			wantType:  "instagram",
+			wantFound: true,
+		},
+		{
+			name:      "Instagram share post URL",
+			text:      "https://www.instagram.com/share/p/ABC123/",
+			wantURL:   "https://www.instagram.com/share/p/ABC123/",
+			wantType:  "instagram",
+			wantFound: true,
+		},
+		{
 			name:      "TikTok video URL",
 			text:      "https://www.tiktok.com/@user/video/1234567890",
 			wantURL:   "https://www.tiktok.com/@user/video/1234567890",
@@ -129,7 +143,7 @@ func TestChunkSlice(t *testing.T) {
 		}
 	}
 
-	if got := chunkSlice(nil, telegramMediaGroupLimit); len(got) != 0 {
+	if got := chunkSlice[downloader.MediaFile](nil, telegramMediaGroupLimit); len(got) != 0 {
 		t.Errorf("chunkSlice(nil) = %v, want no groups", got)
 	}
 }

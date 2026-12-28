@@ -111,6 +111,26 @@ When the bot looks for a Spotify, Deezer or Apple Music track on YouTube, it ski
 
 If this happens too often, raise the tolerance for YouTube only (`durationToleranceMs` in `downloader/audio/matching.go` is shared with the Spotify and Deezer matching). Do not remove the check: without it, the bot links to the wrong video whenever a title matches.
 
+### Instagram share links
+
+Share links (`instagram.com/share/…`, also `/share/reel/…` and `/share/p/…`) are plain redirects to a post or reel. The bot follows them itself, accepting only Instagram post, reel or share links on the way. Instagram redirects simple clients but answers a full browser User-Agent with a page instead, so `shareClient` in `downloader/visual/share.go` must not pretend to be a browser. An invalid share link gets a page and no redirect, so the bot replies with the usual error message.
+
+### Instagram photos with music
+
+A single Instagram photo with music is sent as a video: the photo, with the part of the track the author selected, cut to 30 seconds (`instagramPhotoVideoMaxLength`). gallery-dl's own metadata only has Instagram's suggested start times, so the bot reads the selected part (`audio_asset_start_time_in_ms` and `overlap_duration_in_ms`) from the API response gallery-dl saves with `--write-pages`. A Telegram album cannot play a track over its pictures, so for a carousel the bot sends the album and then the selected part as a separate audio message. If the music is muted, missing or fails to download, the post is sent without it. The code is in `downloader/visual/instagram_music.go`.
+
+### YouTube tracks that are nowhere else
+
+Some versions are only on YouTube. For a YouTube link with no match on the other platforms, the bot still sends its audio, with only the YouTube Music link in the caption. Videos over 15 minutes (`YouTubeMaxSongDurationMs`), such as hour-long loops, get the "not found" reply instead.
+
+### YouTube tracks blocked in the server's country
+
+Labels release tracks per country, and what counts is where the server is, not the user. When yt-dlp says a video is not available, the bot searches YouTube for another upload of the same recording and sends that audio (`downloader/audio/youtube_alt.go`). The links in the caption stay the same. If there is no other upload, only the links are sent.
+
+### Titles with a version label
+
+The same recording can be "Clubbed to Death" on one platform and "Clubbed To Death (Kurayamino Variation)" on another. When the normal matching finds nothing, `FindVersionMatch` (`downloader/audio/version_match.go`) compares the titles without the label. The artist must match (possibly shortened, as "Robert D" for "Rob Dougan"), the lengths must be within 5 seconds, only one title may have a label ("from <film>" and "remastered" don't count), and labels such as "remix", "live" or "acoustic" are refused, as those are other recordings.
+
 ### Which YouTube links count as music
 
 A YouTube video and a YouTube Music track share the same video IDs, so a song can be shared as a `youtube.com` link and any video can be opened on `music.youtube.com`. The bot treats `music.youtube.com` links as music. For `youtube.com/watch` and `youtu.be` links, it asks the YouTube API about the video and counts it as music when:

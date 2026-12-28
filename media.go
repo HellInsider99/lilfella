@@ -232,7 +232,8 @@ func handleBlueskyMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusI
 	})
 }
 
-// handleInstagramMedia sends the media of an Instagram post, reel or carousel.
+// handleInstagramMedia sends the media of an Instagram post, reel or carousel,
+// and then the carousel's music, if it has any.
 func handleInstagramMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, rawURL string) {
 	post, cleanup, err := visual.InstagramMedia(rawURL)
 	if err != nil {
@@ -246,7 +247,27 @@ func handleInstagramMedia(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statu
 		failMediaStatus(bot, message, statusID)
 		return
 	}
+	if post.Music != nil {
+		// The pictures are already delivered, so a failure here is only logged.
+		if err := sendInstagramMusic(bot, message, post.Music); err != nil {
+			log.Printf("Instagram carousel music send failed: chat_id=%d message_id=%d: %v", message.Chat.ID, message.MessageID, err)
+		}
+	}
 	log.Printf("Instagram media sent: count=%d has_caption=%t chat_id=%d message_id=%d", len(post.Items), post.Description != "", message.Chat.ID, message.MessageID)
+}
+
+// sendInstagramMusic sends the music of a carousel as an audio message.
+func sendInstagramMusic(bot *tgbotapi.BotAPI, message *tgbotapi.Message, music *visual.InstagramAudio) error {
+	audioMessage := tgbotapi.NewAudio(message.Chat.ID, tgbotapi.FilePath(music.Path))
+	audioMessage.ReplyToMessageID = message.MessageID
+	audioMessage.DisableNotification = true
+	audioMessage.Performer = music.Artist
+	audioMessage.Title = music.Title
+	if audioMessage.Title == "" {
+		audioMessage.Title = "Original audio"
+	}
+	_, err := bot.Send(audioMessage)
+	return err
 }
 
 // handleScrapedMedia sends the photos and videos of a post read by the scraper

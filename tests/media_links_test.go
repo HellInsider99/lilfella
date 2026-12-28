@@ -31,6 +31,13 @@ func TestFindDownloadableMedia(t *testing.T) {
 			wantFound: true,
 		},
 		{
+			name:      "Instagram share URL",
+			text:      "look https://www.instagram.com/share/ENBtTW3-v!",
+			wantURL:   "https://www.instagram.com/share/ENBtTW3-v",
+			wantType:  "instagram",
+			wantFound: true,
+		},
+		{
 			name:      "mobile Instagram reel URL",
 			text:      "https://m.instagram.com/reel/ABC123/",
 			wantURL:   "https://m.instagram.com/reel/ABC123/",

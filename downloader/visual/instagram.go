@@ -2,6 +2,7 @@ package visual
 
 import (
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -11,19 +12,45 @@ import (
 	"lilfella/helpers"
 )
 
-var instagramPostPathPattern = regexp.MustCompile(`^/(?:reels?|p)/([A-Za-z0-9_-]+)/?$`)
+var (
+	instagramPostPathPattern  = regexp.MustCompile(`^/(?:reels?|p)/([A-Za-z0-9_-]+)/?$`)
+	instagramSharePathPattern = regexp.MustCompile(`^/share/(?:(?:reels?|p)/)?[A-Za-z0-9_-]+/?$`)
+)
+
+var instagramShare = shareSite{
+	name:       "Instagram",
+	isPostURL:  func(rawURL string) bool { return InstagramShortcode(rawURL) != "" },
+	isShareURL: IsInstagramShareURL,
+}
 
 // InstagramPost is the downloaded media of a post in post order, plus the
 // post's caption (empty if it has none or it could not be read).
 type InstagramPost struct {
 	Items       []helpers.MediaFile
 	Description string
+	Music       *InstagramAudio // the music of a carousel, or nil
+}
+
+// InstagramAudio is the downloaded part of a track that plays over a carousel.
+// Title and Artist are empty if unknown.
+type InstagramAudio struct {
+	Path   string
+	Title  string
+	Artist string
 }
 
 // InstagramMedia downloads every image and video of an Instagram post, reel or
 // carousel using gallery-dl, along with the post caption. If gallery-dl fails,
-// it falls back to yt-dlp, which can only fetch videos.
+// it falls back to yt-dlp, which can only fetch videos. rawURL is a post link or
+// a share link.
 func InstagramMedia(rawURL string) (InstagramPost, func(), error) {
+	if IsInstagramShareURL(rawURL) {
+		postURL, err := instagramShare.resolve(rawURL)
+		if err != nil {
+			return InstagramPost{}, func() {}, err
+		}
+		rawURL = postURL
+	}
 	if InstagramShortcode(rawURL) == "" {
 		return InstagramPost{}, func() {}, fmt.Errorf("Instagram shortcode not found")
 	}
@@ -51,7 +78,9 @@ func instagramGalleryDLMedia(rawURL string) (InstagramPost, func(), error) {
 	defer cleanupCookies()
 
 	// --write-metadata saves a "<file>.json" next to each file; it holds the caption.
-	tempDir, cleanupDir, err := helpers.RunGalleryDL(rawURL, cookiesArgs, "--write-metadata")
+	// --write-pages saves Instagram's API responses; they say which part of the
+	// music the author selected, which gallery-dl's metadata leaves out.
+	tempDir, cleanupDir, err := helpers.RunGalleryDL(rawURL, cookiesArgs, "--write-metadata", "--write-pages")
 	if err != nil {
 		return InstagramPost{}, func() {}, fmt.Errorf("Instagram post: %w", err)
 	}
@@ -69,6 +98,27 @@ func instagramGalleryDLMedia(rawURL string) (InstagramPost, func(), error) {
 	}
 	description := helpers.ReadMetadataText(tempDir, "description")
 
+	// A photo with music becomes a video, as Telegram photos have no sound. In a
+	// carousel the music belongs to all the pictures, and an album can't play it,
+	// so it is returned as a separate audio file.
+	var carouselMusic *InstagramAudio
+	if len(items) > 1 || items[0].Type == helpers.MediaImage {
+		if music, ok := readInstagramMusic(tempDir, InstagramShortcode(rawURL)); ok {
+			var musicErr error
+			if len(items) > 1 {
+				carouselMusic, musicErr = instagramMusicClip(music, tempDir)
+			} else {
+				var videoPath string
+				if videoPath, musicErr = instagramPhotoWithMusic(items[0].Path, music, tempDir); musicErr == nil {
+					items[0] = helpers.MediaFile{Path: videoPath, Type: helpers.MediaVideo}
+				}
+			}
+			if musicErr != nil {
+				log.Printf("Instagram photo music unavailable; sending the post without it: %v", musicErr)
+			}
+		}
+	}
+
 	for i, item := range items {
 		if item.Type != helpers.MediaVideo {
 			continue
@@ -81,7 +131,7 @@ func instagramGalleryDLMedia(rawURL string) (InstagramPost, func(), error) {
 		cleanups = append(cleanups, compressionCleanup)
 		items[i].Path = fittedPath
 	}
-	return InstagramPost{Items: items, Description: description}, cleanup, nil
+	return InstagramPost{Items: items, Description: description, Music: carouselMusic}, cleanup, nil
 }
 
 // instagramYtDlpVideo downloads an Instagram video with yt-dlp and returns its
@@ -130,15 +180,40 @@ func instagramYtDlpVideo(rawURL string) (string, string, func(), error) {
 	}, nil
 }
 
-func InstagramShortcode(rawURL string) string {
+// parseInstagramURL parses an http(s) link on instagram.com, or returns nil if
+// rawURL is not one.
+func parseInstagramURL(rawURL string) *url.URL {
 	parsed, err := url.Parse(rawURL)
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.User != nil || parsed.Port() != "" {
-		return ""
+		return nil
 	}
-
 	switch strings.ToLower(parsed.Hostname()) {
 	case "instagram.com", "www.instagram.com", "m.instagram.com":
+		return parsed
 	default:
+		return nil
+	}
+}
+
+// IsInstagramShareURL reports whether rawURL is an Instagram share link, such as
+// https://www.instagram.com/share/ENBtTW3-v, which redirects to a post or reel.
+func IsInstagramShareURL(rawURL string) bool {
+	parsed := parseInstagramURL(rawURL)
+	return parsed != nil && instagramSharePathPattern.MatchString(parsed.Path)
+}
+
+// InstagramShareRedirectTarget returns the absolute link a share link redirects
+// to, given the redirect's Location header. It must be an Instagram post, reel
+// or share link.
+func InstagramShareRedirectTarget(fromURL, location string) (string, error) {
+	return instagramShare.redirectTarget(fromURL, location)
+}
+
+// InstagramShortcode returns the shortcode of an Instagram post or reel link,
+// or "" if rawURL is not one.
+func InstagramShortcode(rawURL string) string {
+	parsed := parseInstagramURL(rawURL)
+	if parsed == nil {
 		return ""
 	}
 

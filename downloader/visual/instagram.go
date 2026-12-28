@@ -2,6 +2,7 @@ package visual
 
 import (
 	"fmt"
+	"log"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -27,6 +28,15 @@ var instagramShare = shareSite{
 type InstagramPost struct {
 	Items       []helpers.MediaFile
 	Description string
+	Music       *InstagramAudio // the music of a carousel, or nil
+}
+
+// InstagramAudio is the downloaded part of a track that plays over a carousel.
+// Title and Artist are empty if unknown.
+type InstagramAudio struct {
+	Path   string
+	Title  string
+	Artist string
 }
 
 // InstagramMedia downloads every image and video of an Instagram post, reel or
@@ -68,7 +78,9 @@ func instagramGalleryDLMedia(rawURL string) (InstagramPost, func(), error) {
 	defer cleanupCookies()
 
 	// --write-metadata saves a "<file>.json" next to each file; it holds the caption.
-	tempDir, cleanupDir, err := helpers.RunGalleryDL(rawURL, cookiesArgs, "--write-metadata")
+	// --write-pages saves Instagram's API responses; they say which part of the
+	// music the author selected, which gallery-dl's metadata leaves out.
+	tempDir, cleanupDir, err := helpers.RunGalleryDL(rawURL, cookiesArgs, "--write-metadata", "--write-pages")
 	if err != nil {
 		return InstagramPost{}, func() {}, fmt.Errorf("Instagram post: %w", err)
 	}
@@ -86,6 +98,27 @@ func instagramGalleryDLMedia(rawURL string) (InstagramPost, func(), error) {
 	}
 	description := helpers.ReadMetadataText(tempDir, "description")
 
+	// A photo with music becomes a video, as Telegram photos have no sound. In a
+	// carousel the music belongs to all the pictures, and an album can't play it,
+	// so it is returned as a separate audio file.
+	var carouselMusic *InstagramAudio
+	if len(items) > 1 || items[0].Type == helpers.MediaImage {
+		if music, ok := readInstagramMusic(tempDir, InstagramShortcode(rawURL)); ok {
+			var musicErr error
+			if len(items) > 1 {
+				carouselMusic, musicErr = instagramMusicClip(music, tempDir)
+			} else {
+				var videoPath string
+				if videoPath, musicErr = instagramPhotoWithMusic(items[0].Path, music, tempDir); musicErr == nil {
+					items[0] = helpers.MediaFile{Path: videoPath, Type: helpers.MediaVideo}
+				}
+			}
+			if musicErr != nil {
+				log.Printf("Instagram photo music unavailable; sending the post without it: %v", musicErr)
+			}
+		}
+	}
+
 	for i, item := range items {
 		if item.Type != helpers.MediaVideo {
 			continue
@@ -98,7 +131,7 @@ func instagramGalleryDLMedia(rawURL string) (InstagramPost, func(), error) {
 		cleanups = append(cleanups, compressionCleanup)
 		items[i].Path = fittedPath
 	}
-	return InstagramPost{Items: items, Description: description}, cleanup, nil
+	return InstagramPost{Items: items, Description: description, Music: carouselMusic}, cleanup, nil
 }
 
 // instagramYtDlpVideo downloads an Instagram video with yt-dlp and returns its

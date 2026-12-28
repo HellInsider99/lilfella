@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 const (
@@ -174,6 +175,52 @@ func TelegramVideoBitrate(duration float64) (int, error) {
 		return 0, fmt.Errorf("video is too long to fit under Telegram's 50 MB limit at the minimum video bitrate")
 	}
 	return videoBitrate, nil
+}
+
+// PhotoWithAudio writes an .mp4 to dest that shows the photo for length while
+// the audio plays from start. It ends early if the audio does.
+func PhotoWithAudio(photoPath, audioPath, dest string, start, length time.Duration) error {
+	ffmpegPath, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return fmt.Errorf("find ffmpeg for photo with audio: %w", err)
+	}
+	output, err := RunTool(ffmpegPath,
+		"-hide_banner", "-loglevel", "error", "-y",
+		"-loop", "1", "-framerate", "25", "-t", ffmpegSeconds(length), "-i", photoPath,
+		"-ss", ffmpegSeconds(start), "-t", ffmpegSeconds(length), "-i", audioPath,
+		"-map", "0:v:0", "-map", "1:a:0",
+		// JPEGs use the full color range; videos need the limited one.
+		"-vf", telegramVideoScaleFilter+":out_range=tv,format=yuv420p,setsar=1",
+		"-c:v", "libx264", "-preset", "veryfast", "-tune", "stillimage", "-crf", "20",
+		"-pix_fmt", "yuv420p", "-profile:v", "high",
+		"-c:a", "aac", "-b:a", "128k",
+		"-shortest", "-movflags", "+faststart", dest)
+	if err != nil {
+		return fmt.Errorf("make video from photo and audio: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+	return nil
+}
+
+// CutAudio writes the part of the audio at source that begins at start and
+// lasts length to dest, an .m4a file. It ends early if the audio does.
+func CutAudio(source, dest string, start, length time.Duration) error {
+	ffmpegPath, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return fmt.Errorf("find ffmpeg to cut audio: %w", err)
+	}
+	output, err := RunTool(ffmpegPath,
+		"-hide_banner", "-loglevel", "error", "-y",
+		"-ss", ffmpegSeconds(start), "-t", ffmpegSeconds(length), "-i", source,
+		"-map", "0:a:0", "-c:a", "aac", "-b:a", "128k",
+		"-movflags", "+faststart", dest)
+	if err != nil {
+		return fmt.Errorf("cut audio: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+	return nil
+}
+
+func ffmpegSeconds(d time.Duration) string {
+	return strconv.FormatFloat(d.Seconds(), 'f', 3, 64)
 }
 
 // VideoInfo is what Telegram needs to lay out a video before it plays it: the

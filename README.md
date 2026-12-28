@@ -115,6 +115,10 @@ If this happens too often, raise the tolerance for YouTube only (`durationTolera
 
 Share links (`instagram.com/share/…`, also `/share/reel/…` and `/share/p/…`) are plain redirects to a post or reel. The bot follows them itself, accepting only Instagram post, reel or share links on the way. Instagram redirects simple clients but answers a full browser User-Agent with a page instead, so `shareClient` in `downloader/visual/share.go` must not pretend to be a browser. An invalid share link gets a page and no redirect, so the bot replies with the usual error message.
 
+### Instagram photos with music
+
+A single Instagram photo with music is sent as a video: the photo, with the part of the track the author selected. gallery-dl's own metadata only has Instagram's suggested start times, so the bot reads the selected part (`audio_asset_start_time_in_ms` and `overlap_duration_in_ms`) from the API response gallery-dl saves with `--write-pages`. A Telegram album cannot play a track over its pictures, so for a carousel the bot sends the album and then the selected part as a separate audio message. If the music is muted, missing or fails to download, the post is sent without it. The code is in `downloader/visual/instagram_music.go`.
+
 ### Which YouTube links count as music
 
 A YouTube video and a YouTube Music track share the same video IDs, so a song can be shared as a `youtube.com` link and any video can be opened on `music.youtube.com`. The bot treats `music.youtube.com` links as music. For `youtube.com/watch` and `youtu.be` links, it asks the YouTube API about the video and counts it as music when:

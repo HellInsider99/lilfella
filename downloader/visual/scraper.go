@@ -180,6 +180,26 @@ func isMetaCDNURL(rawURL string) bool {
 	return strings.HasSuffix(host, ".cdninstagram.com") || strings.HasSuffix(host, ".fbcdn.net")
 }
 
+// saveDownload writes body to a new file at filePath, up to scrapedMaxFileBytes.
+func saveDownload(body io.Reader, filePath string) error {
+	file, err := os.Create(filePath)
+	if err != nil {
+		return fmt.Errorf("create file: %w", err)
+	}
+	written, copyErr := io.Copy(file, io.LimitReader(body, scrapedMaxFileBytes+1))
+	closeErr := file.Close()
+	if copyErr != nil {
+		return fmt.Errorf("download: %w", copyErr)
+	}
+	if closeErr != nil {
+		return fmt.Errorf("save file: %w", closeErr)
+	}
+	if written > scrapedMaxFileBytes {
+		return fmt.Errorf("file larger than %d bytes", scrapedMaxFileBytes)
+	}
+	return nil
+}
+
 // downloadScrapedItem saves one photo or video into dir as name plus an
 // extension. Photos that are not JPEG or PNG (Threads often serves WebP) are
 // converted to JPEG, which every Telegram app shows as a photo.
@@ -207,20 +227,8 @@ func downloadScrapedItem(item ScrapedMediaItem, dir, name string) (string, error
 	}
 
 	filePath := filepath.Join(dir, name+extension)
-	file, err := os.Create(filePath)
-	if err != nil {
-		return "", fmt.Errorf("create file: %w", err)
-	}
-	written, copyErr := io.Copy(file, io.LimitReader(response.Body, scrapedMaxFileBytes+1))
-	closeErr := file.Close()
-	if copyErr != nil {
-		return "", fmt.Errorf("download: %w", copyErr)
-	}
-	if closeErr != nil {
-		return "", fmt.Errorf("save file: %w", closeErr)
-	}
-	if written > scrapedMaxFileBytes {
-		return "", fmt.Errorf("file larger than %d bytes", scrapedMaxFileBytes)
+	if err := saveDownload(response.Body, filePath); err != nil {
+		return "", err
 	}
 
 	if extension != ".img" {

@@ -25,8 +25,9 @@ type MediaFile struct {
 // RunGalleryDL downloads rawURL with gallery-dl into a new temp directory,
 // naming files by their position in the post ("001.jpg", "002.mp4", ...).
 // cookiesArgs is either empty or {"--cookies", path}, as returned by the
-// yt-dlp cookie helpers; gallery-dl accepts the same flag. The returned cleanup
-// removes the directory.
+// yt-dlp cookie helpers; gallery-dl accepts the same flag. gallery-dl runs in the
+// temp directory, so files it writes to the current one (--write-pages) land
+// there too. The returned cleanup removes the directory.
 func RunGalleryDL(rawURL string, cookiesArgs []string, extraArgs ...string) (string, func(), error) {
 	tempDir, err := os.MkdirTemp("", "lilfella-gallery-dl-")
 	if err != nil {
@@ -38,7 +39,7 @@ func RunGalleryDL(rawURL string, cookiesArgs []string, extraArgs ...string) (str
 	args = append(args, extraArgs...)
 	args = append(args, cookiesArgs...)
 	args = append(args, rawURL)
-	if output, err := RunTool("gallery-dl", args...); err != nil {
+	if output, err := RunToolInDir(tempDir, "gallery-dl", args...); err != nil {
 		cleanup()
 		return "", func() {}, fmt.Errorf("run gallery-dl: %w: %s", err, output)
 	}

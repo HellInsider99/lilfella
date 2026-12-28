@@ -2,31 +2,21 @@ package visual
 
 import (
 	"fmt"
-	"net/http"
 	"net/url"
 	"regexp"
 	"strings"
-
-	"lilfella/helpers"
 )
-
-// threadsMaxShareRedirects limits the redirects followed for a share link.
-// threads.net/share/X takes two: to threads.com/share/X, then to the post.
-const threadsMaxShareRedirects = 5
 
 var (
 	threadsPostPathPattern  = regexp.MustCompile(`^/@([A-Za-z0-9._]+)/post/([A-Za-z0-9_-]+)/?$`)
 	threadsSharePathPattern = regexp.MustCompile(`^/share/[A-Za-z0-9_-]+/?$`)
 )
 
-var (
-	// threadsShareClient returns each redirect instead of following it, so
-	// every hop can be checked before the next request.
-	threadsShareClient = &http.Client{
-		Timeout:       helpers.HTTPTimeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
-	}
-)
+var threadsShare = shareSite{
+	name:       "Threads",
+	isPostURL:  func(rawURL string) bool { return ThreadsPostCode(rawURL) != "" },
+	isShareURL: IsThreadsShareURL,
+}
 
 // parseThreadsURL parses an http(s) link on threads.com or threads.net, or
 // returns nil if rawURL is not one.
@@ -68,44 +58,7 @@ func IsThreadsShareURL(rawURL string) bool {
 // to, given the redirect's Location header. It must be a Threads post or share
 // link, so a share link can't send the bot anywhere else.
 func ThreadsShareRedirectTarget(fromURL, location string) (string, error) {
-	base, err := url.Parse(fromURL)
-	if err != nil {
-		return "", fmt.Errorf("parse Threads share URL: %w", err)
-	}
-	target, err := base.Parse(location)
-	if err != nil {
-		return "", fmt.Errorf("parse Threads share redirect: %w", err)
-	}
-	next := target.String()
-	if ThreadsPostCode(next) == "" && !IsThreadsShareURL(next) {
-		return "", fmt.Errorf("Threads share link redirected outside Threads posts: %s", next)
-	}
-	return next, nil
-}
-
-// resolveThreadsShareURL follows a share link's redirects to the post link.
-func resolveThreadsShareURL(rawURL string) (string, error) {
-	current := rawURL
-	for range threadsMaxShareRedirects {
-		response, err := threadsShareClient.Get(current)
-		if err != nil {
-			return "", fmt.Errorf("open Threads share link: %w", err)
-		}
-		response.Body.Close()
-		location := response.Header.Get("Location")
-		if response.StatusCode < 300 || response.StatusCode > 399 || location == "" {
-			return "", fmt.Errorf("Threads share link answered %d without a redirect", response.StatusCode)
-		}
-		next, err := ThreadsShareRedirectTarget(current, location)
-		if err != nil {
-			return "", err
-		}
-		if ThreadsPostCode(next) != "" {
-			return next, nil
-		}
-		current = next
-	}
-	return "", fmt.Errorf("Threads share link redirected more than %d times", threadsMaxShareRedirects)
+	return threadsShare.redirectTarget(fromURL, location)
 }
 
 // ThreadsMedia reads a Threads post through the scraper service and downloads
@@ -114,7 +67,7 @@ func resolveThreadsShareURL(rawURL string) (string, error) {
 // downloaded files.
 func ThreadsMedia(rawURL string) (ScrapedMedia, func(), error) {
 	if IsThreadsShareURL(rawURL) {
-		postURL, err := resolveThreadsShareURL(rawURL)
+		postURL, err := threadsShare.resolve(rawURL)
 		if err != nil {
 			return ScrapedMedia{}, func() {}, err
 		}

@@ -11,7 +11,16 @@ import (
 	"lilfella/helpers"
 )
 
-var instagramPostPathPattern = regexp.MustCompile(`^/(?:reels?|p)/([A-Za-z0-9_-]+)/?$`)
+var (
+	instagramPostPathPattern  = regexp.MustCompile(`^/(?:reels?|p)/([A-Za-z0-9_-]+)/?$`)
+	instagramSharePathPattern = regexp.MustCompile(`^/share/(?:(?:reels?|p)/)?[A-Za-z0-9_-]+/?$`)
+)
+
+var instagramShare = shareSite{
+	name:       "Instagram",
+	isPostURL:  func(rawURL string) bool { return InstagramShortcode(rawURL) != "" },
+	isShareURL: IsInstagramShareURL,
+}
 
 // InstagramPost is the downloaded media of a post in post order, plus the
 // post's caption (empty if it has none or it could not be read).
@@ -22,8 +31,16 @@ type InstagramPost struct {
 
 // InstagramMedia downloads every image and video of an Instagram post, reel or
 // carousel using gallery-dl, along with the post caption. If gallery-dl fails,
-// it falls back to yt-dlp, which can only fetch videos.
+// it falls back to yt-dlp, which can only fetch videos. rawURL is a post link or
+// a share link.
 func InstagramMedia(rawURL string) (InstagramPost, func(), error) {
+	if IsInstagramShareURL(rawURL) {
+		postURL, err := instagramShare.resolve(rawURL)
+		if err != nil {
+			return InstagramPost{}, func() {}, err
+		}
+		rawURL = postURL
+	}
 	if InstagramShortcode(rawURL) == "" {
 		return InstagramPost{}, func() {}, fmt.Errorf("Instagram shortcode not found")
 	}
@@ -130,15 +147,40 @@ func instagramYtDlpVideo(rawURL string) (string, string, func(), error) {
 	}, nil
 }
 
-func InstagramShortcode(rawURL string) string {
+// parseInstagramURL parses an http(s) link on instagram.com, or returns nil if
+// rawURL is not one.
+func parseInstagramURL(rawURL string) *url.URL {
 	parsed, err := url.Parse(rawURL)
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.User != nil || parsed.Port() != "" {
-		return ""
+		return nil
 	}
-
 	switch strings.ToLower(parsed.Hostname()) {
 	case "instagram.com", "www.instagram.com", "m.instagram.com":
+		return parsed
 	default:
+		return nil
+	}
+}
+
+// IsInstagramShareURL reports whether rawURL is an Instagram share link, such as
+// https://www.instagram.com/share/ENBtTW3-v, which redirects to a post or reel.
+func IsInstagramShareURL(rawURL string) bool {
+	parsed := parseInstagramURL(rawURL)
+	return parsed != nil && instagramSharePathPattern.MatchString(parsed.Path)
+}
+
+// InstagramShareRedirectTarget returns the absolute link a share link redirects
+// to, given the redirect's Location header. It must be an Instagram post, reel
+// or share link.
+func InstagramShareRedirectTarget(fromURL, location string) (string, error) {
+	return instagramShare.redirectTarget(fromURL, location)
+}
+
+// InstagramShortcode returns the shortcode of an Instagram post or reel link,
+// or "" if rawURL is not one.
+func InstagramShortcode(rawURL string) string {
+	parsed := parseInstagramURL(rawURL)
+	if parsed == nil {
 		return ""
 	}
 

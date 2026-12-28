@@ -111,6 +111,10 @@ When the bot looks for a Spotify, Deezer or Apple Music track on YouTube, it ski
 
 If this happens too often, raise the tolerance for YouTube only (`durationToleranceMs` in `downloader/audio/matching.go` is shared with the Spotify and Deezer matching). Do not remove the check: without it, the bot links to the wrong video whenever a title matches.
 
+### Instagram share links
+
+Share links (`instagram.com/share/…`, also `/share/reel/…` and `/share/p/…`) are plain redirects to a post or reel. The bot follows them itself, accepting only Instagram post, reel or share links on the way. Instagram redirects simple clients but answers a full browser User-Agent with a page instead, so `shareClient` in `downloader/visual/share.go` must not pretend to be a browser. An invalid share link gets a page and no redirect, so the bot replies with the usual error message.
+
 ### Which YouTube links count as music
 
 A YouTube video and a YouTube Music track share the same video IDs, so a song can be shared as a `youtube.com` link and any video can be opened on `music.youtube.com`. The bot treats `music.youtube.com` links as music. For `youtube.com/watch` and `youtu.be` links, it asks the YouTube API about the video and counts it as music when:

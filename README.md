@@ -117,7 +117,7 @@ Share links (`instagram.com/share/…`, also `/share/reel/…` and `/share/p/…
 
 ### Instagram photos with music
 
-A single Instagram photo with music is sent as a video: the photo, with the part of the track the author selected. gallery-dl's own metadata only has Instagram's suggested start times, so the bot reads the selected part (`audio_asset_start_time_in_ms` and `overlap_duration_in_ms`) from the API response gallery-dl saves with `--write-pages`. A Telegram album cannot play a track over its pictures, so for a carousel the bot sends the album and then the selected part as a separate audio message. If the music is muted, missing or fails to download, the post is sent without it. The code is in `downloader/visual/instagram_music.go`.
+A single Instagram photo with music is sent as a video: the photo, with the part of the track the author selected, cut to 30 seconds (`instagramPhotoVideoMaxLength`). gallery-dl's own metadata only has Instagram's suggested start times, so the bot reads the selected part (`audio_asset_start_time_in_ms` and `overlap_duration_in_ms`) from the API response gallery-dl saves with `--write-pages`. A Telegram album cannot play a track over its pictures, so for a carousel the bot sends the album and then the selected part as a separate audio message. If the music is muted, missing or fails to download, the post is sent without it. The code is in `downloader/visual/instagram_music.go`.
 
 ### Which YouTube links count as music
 

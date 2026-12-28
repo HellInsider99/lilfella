@@ -17,6 +17,9 @@ const (
 	instagramMusicDefaultLength = 30 * time.Second
 	// instagramMusicMaxLength is the longest part Instagram lets a photo have.
 	instagramMusicMaxLength = 90 * time.Second
+	// instagramPhotoVideoMaxLength limits the video made from a photo with
+	// music, even if the author selected a longer part.
+	instagramPhotoVideoMaxLength = 30 * time.Second
 )
 
 // InstagramMusic is the music of a photo post: a link to the whole track, the
@@ -199,14 +202,14 @@ func downloadInstagramMusic(music InstagramMusic, dir string) (string, error) {
 }
 
 // instagramPhotoWithMusic makes a video in dir that shows the photo while the
-// selected part of the music plays.
+// selected part of the music plays, up to instagramPhotoVideoMaxLength.
 func instagramPhotoWithMusic(photoPath string, music InstagramMusic, dir string) (string, error) {
 	trackPath, err := downloadInstagramMusic(music, dir)
 	if err != nil {
 		return "", err
 	}
 	videoPath := filepath.Join(dir, "photo-with-music.mp4")
-	if err := helpers.PhotoWithAudio(photoPath, trackPath, videoPath, music.Start, music.Length); err != nil {
+	if err := helpers.PhotoWithAudio(photoPath, trackPath, videoPath, music.Start, min(music.Length, instagramPhotoVideoMaxLength)); err != nil {
 		return "", err
 	}
 	return videoPath, nil

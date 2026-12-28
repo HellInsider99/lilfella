@@ -102,6 +102,14 @@ func (platform *DeezerPlatform) SearchTrack(track Track) (string, error) {
 		}
 	}
 	match := FindBestMatchForSource(track.DurationMs, CleanTrackTitle(track.Title), CleanArtistName(track.Artist), track.SourcePlatform, results)
+	// Deezer finds nothing useful when the title has a label it doesn't list.
+	if name, label := SplitTitleVersion(CleanTrackTitle(track.Title)); match == nil && artist != "" && name != "" && label != "" {
+		results, err = platform.searchResults(artist + " " + name)
+		if err != nil {
+			return "", err
+		}
+		match = FindBestMatchForSource(track.DurationMs, CleanTrackTitle(track.Title), CleanArtistName(track.Artist), track.SourcePlatform, results)
+	}
 	if match == nil {
 		return "", fmt.Errorf("Deezer track not found")
 	}

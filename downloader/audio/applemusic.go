@@ -175,9 +175,10 @@ func FindBestAppleMusicMatchForSource(originalDurationMs int, originalCleanTitle
 				return result
 			}
 		}
-		return nil
+	} else if match := FindBestAppleMusicMatch(originalDurationMs, originalCleanTitle, originalCleanArtist, results); match != nil {
+		return match
 	}
-	return FindBestAppleMusicMatch(originalDurationMs, originalCleanTitle, originalCleanArtist, results)
+	return FindVersionMatch(originalDurationMs, originalCleanTitle, originalCleanArtist, results)
 }
 
 func AppleMusicTrackID(trackURL string) (string, error) {

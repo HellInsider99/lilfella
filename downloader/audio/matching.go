@@ -169,7 +169,10 @@ func FindBestMatchForSource(originalDurationMs int, originalCleanTitle, original
 			}
 		}
 	}
-	return FindBestMatch(originalDurationMs, originalCleanTitle, originalCleanArtist, results)
+	if match := FindBestMatch(originalDurationMs, originalCleanTitle, originalCleanArtist, results); match != nil {
+		return match
+	}
+	return FindVersionMatch(originalDurationMs, originalCleanTitle, originalCleanArtist, results)
 }
 
 func FindBestYouTubeMatch(originalDurationMs int, originalCleanTitle string, results []TrackResult) *TrackResult {

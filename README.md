@@ -119,6 +119,14 @@ Share links (`instagram.com/share/…`, also `/share/reel/…` and `/share/p/…
 
 A single Instagram photo with music is sent as a video: the photo, with the part of the track the author selected, cut to 30 seconds (`instagramPhotoVideoMaxLength`). gallery-dl's own metadata only has Instagram's suggested start times, so the bot reads the selected part (`audio_asset_start_time_in_ms` and `overlap_duration_in_ms`) from the API response gallery-dl saves with `--write-pages`. A Telegram album cannot play a track over its pictures, so for a carousel the bot sends the album and then the selected part as a separate audio message. If the music is muted, missing or fails to download, the post is sent without it. The code is in `downloader/visual/instagram_music.go`.
 
+### YouTube tracks that are nowhere else
+
+Some versions are only on YouTube. For a YouTube link with no match on the other platforms, the bot still sends its audio, with only the YouTube Music link in the caption. Videos over 15 minutes (`YouTubeMaxSongDurationMs`), such as hour-long loops, get the "not found" reply instead.
+
+### Titles with a version label
+
+The same recording can be "Clubbed to Death" on one platform and "Clubbed To Death (Kurayamino Variation)" on another. When the normal matching finds nothing, `FindVersionMatch` (`downloader/audio/version_match.go`) compares the titles without the label. The artist must match, the lengths must be within 5 seconds, only one title may have a label, and labels such as "remix", "live" or "acoustic" are refused, as those are other recordings.
+
 ### Which YouTube links count as music
 
 A YouTube video and a YouTube Music track share the same video IDs, so a song can be shared as a `youtube.com` link and any video can be opened on `music.youtube.com`. The bot treats `music.youtube.com` links as music. For `youtube.com/watch` and `youtu.be` links, it asks the YouTube API about the video and counts it as music when:

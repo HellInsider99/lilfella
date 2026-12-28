@@ -14,7 +14,9 @@ const versionMatchToleranceMs = 5_000
 var (
 	titleGroupPattern  = regexp.MustCompile(`\s*(?:\([^)]*\)|\[[^\]]*\])`)
 	titleSuffixPattern = regexp.MustCompile(`\s+[-–—]\s+.*$`)
-	originalMixPattern = regexp.MustCompile(`\boriginal mix\b`)
+	// sameRecordingPattern finds labels that say nothing about the version: the
+	// film a song is from, a remaster, "original mix".
+	sameRecordingPattern = regexp.MustCompile(`[(\[]\s*from\s[^)\]]*[)\]]|(?:^|[-–—]\s*)from\s.*$|\boriginal mix\b|\b(?:\d{4}\s+)?remaster(?:ed)?(?:\s+\d{4})?\b`)
 	// otherRecordingPattern finds labels that mean a different recording, even
 	// at the same length. Go's \b only knows Latin letters, so the Cyrillic
 	// words are matched anywhere.
@@ -39,11 +41,13 @@ func SplitTitleVersion(cleanTitle string) (string, string) {
 // platform and without it on the other, such as "Clubbed to Death" and "Clubbed
 // to Death (Kurayamino Variation)". The song name, the artist and the length
 // must all agree, and the label must not name another recording, like a remix.
+// The artist may be abbreviated: "Robert D" is "Rob Dougan".
 func FindVersionMatch(originalDurationMs int, originalCleanTitle, originalCleanArtist string, results []TrackResult) *TrackResult {
 	originalName, originalLabel := SplitTitleVersion(originalCleanTitle)
 	if originalName == "" || originalDurationMs <= 0 {
 		return nil
 	}
+	originalLabel = versionLabel(originalLabel)
 	originalArtists := CleanCollaboratingArtists(originalCleanArtist)
 	for index := range results {
 		result := &results[index]
@@ -55,11 +59,9 @@ func FindVersionMatch(originalDurationMs int, originalCleanTitle, originalCleanA
 			continue
 		}
 		name, label := SplitTitleVersion(CleanTrackTitle(result.Title))
+		label = versionLabel(label)
 		// Two different labels are two versions, so one side must have none.
-		if (originalLabel != "") == (label != "") {
-			continue
-		}
-		if otherRecordingPattern.MatchString(originalMixPattern.ReplaceAllString(originalLabel+label, "")) {
+		if label != originalLabel && (originalLabel != "" && label != "" || otherRecordingPattern.MatchString(originalLabel+label)) {
 			continue
 		}
 		if CalculateSimilarity(originalName, name) < 90.0 || !anyArtistMatches(originalArtists, CleanCollaboratingArtists(result.Artist)) {
@@ -71,13 +73,37 @@ func FindVersionMatch(originalDurationMs int, originalCleanTitle, originalCleanA
 	return nil
 }
 
+// versionLabel drops the parts of a label that don't name a version.
+func versionLabel(label string) string {
+	label = sameRecordingPattern.ReplaceAllString(label, " ")
+	return strings.Join(strings.FieldsFunc(label, func(r rune) bool {
+		return strings.ContainsRune(" ()[]-–—", r)
+	}), " ")
+}
+
 func anyArtistMatches(left, right []string) bool {
 	for _, a := range left {
 		for _, b := range right {
-			if CalculateSimilarity(a, b) >= 90.0 {
+			if CalculateSimilarity(a, b) >= 90.0 || artistAbbreviates(a, b) {
 				return true
 			}
 		}
 	}
 	return false
+}
+
+// artistAbbreviates reports whether two names of at least two words are the
+// same but for shortened words, such as "rob d." and "robert dougan".
+func artistAbbreviates(a, b string) bool {
+	left, right := strings.Fields(a), strings.Fields(b)
+	if len(left) < 2 || len(left) != len(right) {
+		return false
+	}
+	for index := range left {
+		x, y := strings.TrimSuffix(left[index], "."), strings.TrimSuffix(right[index], ".")
+		if x == "" || y == "" || !strings.HasPrefix(x, y) && !strings.HasPrefix(y, x) {
+			return false
+		}
+	}
+	return true
 }

@@ -146,7 +146,7 @@ func handleMessage(bot *tgbotapi.BotAPI, message *tgbotapi.Message, platforms []
 	if youtubeAudioURL != "" {
 		log.Printf("YouTube audio URL selected: source=%q chat_id=%d message_id=%d", source.Name(), message.Chat.ID, message.MessageID)
 		editStatus(bot, message.Chat.ID, statusMessage.MessageID, "⏳ Завантажую аудіо...")
-		if err := sendYouTubeAudio(bot, message, statusMessage.MessageID, youtubeAudioURL, track.Artist, track.Title, result); err == nil {
+		if err := sendYouTubeAudio(bot, message, statusMessage.MessageID, youtubeAudioURL, track, result); err == nil {
 			log.Printf("YouTube audio workflow completed: chat_id=%d message_id=%d", message.Chat.ID, message.MessageID)
 			return
 		} else {
@@ -166,17 +166,17 @@ func handleMessage(bot *tgbotapi.BotAPI, message *tgbotapi.Message, platforms []
 
 // sendYouTubeAudio downloads the audio and shows it in place of the status
 // message, falling back to a new reply if the edit fails.
-func sendYouTubeAudio(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, youtubeURL, artist, title, caption string) error {
+func sendYouTubeAudio(bot *tgbotapi.BotAPI, message *tgbotapi.Message, statusID int, youtubeURL string, track audio.Track, caption string) error {
 	log.Printf("YouTube audio download started: chat_id=%d message_id=%d", message.Chat.ID, message.MessageID)
-	filePath, cleanup, err := audio.YouTubeAudio(youtubeURL)
+	filePath, cleanup, err := audio.YouTubeAudioOrAlternative(youtubeURL, track)
 	if err != nil {
 		return fmt.Errorf("YouTube audio download failed: %w", err)
 	}
 	defer cleanup()
 	log.Printf("YouTube audio download completed: path=%q chat_id=%d message_id=%d", filePath, message.Chat.ID, message.MessageID)
 
-	title = strings.TrimSpace(title)
-	artist = strings.TrimSpace(artist)
+	title := strings.TrimSpace(track.Title)
+	artist := strings.TrimSpace(track.Artist)
 
 	thumbnailPath, embedPath := "", ""
 	videoID, err := audio.ExtractYouTubeVideoID(youtubeURL)

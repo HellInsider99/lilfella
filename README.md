@@ -123,9 +123,13 @@ A single Instagram photo with music is sent as a video: the photo, with the part
 
 Some versions are only on YouTube. For a YouTube link with no match on the other platforms, the bot still sends its audio, with only the YouTube Music link in the caption. Videos over 15 minutes (`YouTubeMaxSongDurationMs`), such as hour-long loops, get the "not found" reply instead.
 
+### YouTube tracks blocked in the server's country
+
+Labels release tracks per country, and what counts is where the server is, not the user. When yt-dlp says a video is not available, the bot searches YouTube for another upload of the same recording and sends that audio (`downloader/audio/youtube_alt.go`). The links in the caption stay the same. If there is no other upload, only the links are sent.
+
 ### Titles with a version label
 
-The same recording can be "Clubbed to Death" on one platform and "Clubbed To Death (Kurayamino Variation)" on another. When the normal matching finds nothing, `FindVersionMatch` (`downloader/audio/version_match.go`) compares the titles without the label. The artist must match, the lengths must be within 5 seconds, only one title may have a label, and labels such as "remix", "live" or "acoustic" are refused, as those are other recordings.
+The same recording can be "Clubbed to Death" on one platform and "Clubbed To Death (Kurayamino Variation)" on another. When the normal matching finds nothing, `FindVersionMatch` (`downloader/audio/version_match.go`) compares the titles without the label. The artist must match (possibly shortened, as "Robert D" for "Rob Dougan"), the lengths must be within 5 seconds, only one title may have a label ("from <film>" and "remastered" don't count), and labels such as "remix", "live" or "acoustic" are refused, as those are other recordings.
 
 ### Which YouTube links count as music
 
